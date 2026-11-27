@@ -5,10 +5,16 @@ import 'package:webinar/common/common.dart';
 
 class VimeoVideoPlayerWidget extends StatelessWidget {
   final String url;
+  final bool fillParent;
+  final double aspectRatio;
+  final bool showControls;
 
   const VimeoVideoPlayerWidget(
     this.url, {
     super.key,
+    this.fillParent = false,
+    this.aspectRatio = 16 / 9,
+    this.showControls = true,
   });
 
   String _extractVideoId(String value) {
@@ -117,53 +123,59 @@ class VimeoVideoPlayerWidget extends StatelessWidget {
       );
     }
 
+    final player = VimeoVideoPlayer(
+      videoId: videoId,
+      privacyHash: privacyHash,
+      // isAutoPlay: true
+      isAutoPlay: defaultTargetPlatform != TargetPlatform.iOS,
+      isLooping: false,
+      isMuted: false,
+      showTitle: false,
+      showByline: false,
+      showControls: showControls,
+      enableDNT: true,
+      enableFullScreenOnPlay: false,
+      backgroundColor: Colors.black,
+      onReady: () {
+        debugPrint('VIMEO PLAYER READY ======> $videoId');
+      },
+      onInAppWebViewCreated: (controller) {
+        debugPrint('VIMEO WEBVIEW CREATED ======> $videoId');
+      },
+      onInAppWebViewLoadStart: (controller, uri) {
+        debugPrint('VIMEO WEBVIEW LOAD START ======> $uri');
+      },
+      onInAppWebViewLoadStop: (controller, uri) {
+        debugPrint('VIMEO WEBVIEW LOAD STOP ======> $uri');
+      },
+      onInAppWebViewReceivedError: (controller, request, error) {
+        debugPrint(
+          'VIMEO WEBVIEW ERROR ======> '
+          'URL: ${request.url} | ERROR: ${error.description}',
+        );
+      },
+      onPlay: () {
+        debugPrint('VIMEO PLAYER PLAY ======> $videoId');
+      },
+      onPause: () {
+        debugPrint('VIMEO PLAYER PAUSE ======> $videoId');
+      },
+      onFinish: () {
+        debugPrint('VIMEO PLAYER FINISHED ======> $videoId');
+      },
+    );
+
+    if (fillParent) {
+      return SizedBox.expand(child: player);
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: ClipRRect(
         borderRadius: borderRadius(),
         child: AspectRatio(
-          aspectRatio: 16 / 9,
-          child: VimeoVideoPlayer(
-            videoId: videoId,
-            privacyHash: privacyHash,
-            // isAutoPlay: true
-            isAutoPlay: defaultTargetPlatform != TargetPlatform.iOS,
-            isLooping: false,
-            isMuted: false,
-            showTitle: false,
-            showByline: false,
-            showControls: true,
-            enableDNT: true,
-            enableFullScreenOnPlay: false,
-            backgroundColor: Colors.black,
-            onReady: () {
-              debugPrint('VIMEO PLAYER READY ======> $videoId');
-            },
-            onInAppWebViewCreated: (controller) {
-              debugPrint('VIMEO WEBVIEW CREATED ======> $videoId');
-            },
-            onInAppWebViewLoadStart: (controller, uri) {
-              debugPrint('VIMEO WEBVIEW LOAD START ======> $uri');
-            },
-            onInAppWebViewLoadStop: (controller, uri) {
-              debugPrint('VIMEO WEBVIEW LOAD STOP ======> $uri');
-            },
-            onInAppWebViewReceivedError: (controller, request, error) {
-              debugPrint(
-                'VIMEO WEBVIEW ERROR ======> '
-                'URL: ${request.url} | ERROR: ${error.description}',
-              );
-            },
-            onPlay: () {
-              debugPrint('VIMEO PLAYER PLAY ======> $videoId');
-            },
-            onPause: () {
-              debugPrint('VIMEO PLAYER PAUSE ======> $videoId');
-            },
-            onFinish: () {
-              debugPrint('VIMEO PLAYER FINISHED ======> $videoId');
-            },
-          ),
+          aspectRatio: aspectRatio,
+          child: player,
         ),
       ),
     );

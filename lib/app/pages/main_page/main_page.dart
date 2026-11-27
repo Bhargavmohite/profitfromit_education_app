@@ -124,9 +124,11 @@ class _MainPageState extends State<MainPage> {
     String selectedAction = '';
     try {
       final PackageInfo info = await WhatsNewService.installedPackage();
-      // Already acknowledged this build: no network call or startup delay.
-      if (await WhatsNewService.hasSeen(info)) return;
-      final release = await WhatsNewService.fetch();
+      // Once per installed build unless explicitly previewing in debug.
+      if (!WhatsNewService.previewOnEveryDebugLaunch &&
+          await WhatsNewService.hasSeen(info)) return;
+      final release =
+          WhatsNewService.forStartup(await WhatsNewService.fetch(), info);
       if (release == null) {
         // The feed is optional. A network or Laravel error must not block Home.
         debugPrint(
@@ -137,12 +139,13 @@ class _MainPageState extends State<MainPage> {
       if (shouldShow && mounted) {
         final chosen = await Navigator.of(context).push<String>(
           MaterialPageRoute<String>(
-            builder: (_) => WhatsNewPage(release: release, isFirstOpen: true),
+            builder: (_) => WhatsNewPage(
+                release: release,
+                isFirstOpen: true,
+                onPresented: () => WhatsNewService.markSeen(info)),
           ),
         );
         if (!mounted) return;
-        // Ack only after the page is actually dismissed, not on fetch failure.
-        await WhatsNewService.markSeen(info);
         selectedAction = chosen ?? '';
       }
     } catch (error) {

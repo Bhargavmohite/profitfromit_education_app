@@ -30,7 +30,7 @@ class PersonalServiceApi {
           }
         }
       }
-      if (status == 401) throw PersonalServiceException('Please sign in first.');
+      if (status == 401) throw const PersonalServiceException('Please sign in first.');
       throw PersonalServiceException('Request failed (HTTP $status).');
     }
     return json;
@@ -39,7 +39,7 @@ class PersonalServiceApi {
   static Map<String, dynamic> _data(Map<String, dynamic> json) {
     final data = json['data'];
     if (data is Map<String, dynamic>) return data;
-    throw PersonalServiceException('The server returned incomplete data.');
+    throw const PersonalServiceException('The server returned incomplete data.');
   }
 
   static Future<void> saveFinancialPlanningAndAddToCart(

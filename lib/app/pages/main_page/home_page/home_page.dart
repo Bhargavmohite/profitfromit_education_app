@@ -1,6 +1,7 @@
 // ignore_for_file: unnecessary_null_comparison
 
 import 'package:flutter/material.dart';
+import 'package:webinar/app/pages/main_page/categories_page/certified_courses_page.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:provider/provider.dart';
 import 'package:webinar/app/pages/main_page/categories_page/filter_category_page/filter_category_page.dart';
@@ -244,6 +245,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                           const SizedBox(height: 8),
                           // 1. Newest Classes
                           newestClass(),
+                          const CertifiedCoursesHomeSection(),
                           // 2. Free Courses! (by spending points) banner
                           bySpendingPoints(),
                           // 3. Best Rated

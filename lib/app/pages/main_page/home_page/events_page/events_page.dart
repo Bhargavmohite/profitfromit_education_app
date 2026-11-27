@@ -282,7 +282,9 @@ class _EventsPageState extends State<EventsPage> {
       final submittedAt = int.tryParse('${data['submittedAt'] ?? ''}');
       if (id.isEmpty ||
           submittedAt == null ||
-          !_isRecentSubmittedAt(submittedAt)) return;
+          !_isRecentSubmittedAt(submittedAt)) {
+        return;
+      }
       _acceptValidSubmission(id, submittedAt);
     } catch (error) {
       if (kDebugMode) {
@@ -675,17 +677,18 @@ class _EventsPageState extends State<EventsPage> {
 })();
 ''');
     } catch (error) {
-      if (kDebugMode)
+      if (kDebugMode) {
         debugPrint('EVENT WEBVIEW: Could not close website popup: $error');
+      }
     }
   }
 
   /// Only window.open()/target=_blank requests arrive here. SweetAlert2's
   /// in-page registration success is handled separately above.
   Future<bool> _onCreateWindow(CreateWindowAction action) async {
-    if (!mounted || action.windowId == null) return false;
+    if (!mounted) return false;
 
-    final windowId = action.windowId!;
+    final windowId = action.windowId;
     // Do not wait for showDialog: the WebView must be told immediately that
     // its native popup window will be hosted by our Flutter dialog.
     showDialog<void>(

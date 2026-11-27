@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:webinar/app/pages/main_page/categories_page/certified_courses_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/assignments_page/assignments_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/dashboard_page/dashboard_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/setting_page/setting_page.dart';
@@ -15,6 +16,9 @@ class WhatsNewNavigation {
 
   static Future<void> open(BuildContext context, String action) async {
     switch (action.toLowerCase().trim()) {
+      case 'certified_courses':
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CertifiedCoursesPage()));
+        return;
       case 'home':
         locator<PageProvider>().setPage(PageNames.home);
         return;

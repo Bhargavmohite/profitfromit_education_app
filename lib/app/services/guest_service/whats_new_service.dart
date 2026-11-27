@@ -13,6 +13,48 @@ class WhatsNewService {
 
   static const String _seenKey = 'whats_new_last_seen_install';
 
+  /// Disabled by default for `flutter run` (debug only). Disable temporarily
+  /// with --dart-define=WHATS_NEW_PREVIEW_EVERY_RUN=true.
+  /// Production/profile builds always retain once-per-installed-version logic.
+  static const bool _previewRequested = bool.fromEnvironment(
+    'WHATS_NEW_PREVIEW_EVERY_RUN',
+    defaultValue: false,
+  );
+  static bool get previewOnEveryDebugLaunch => kDebugMode && _previewRequested;
+
+  /// Debug-only fallback: use published reels, legacy video cards, or a
+  /// sample announcement from the existing Laravel fallback feed.
+  static WhatsNewRelease? forStartup(
+      WhatsNewRelease? release, PackageInfo info) {
+    if (!previewOnEveryDebugLaunch) return release;
+    final cards = release?.cards ?? const <WhatsNewCard>[];
+    final reels = release?.reels ?? const <WhatsNewCard>[];
+    final videoCards = cards.where((card) => card.hasVideo).toList();
+    const sample = WhatsNewCard(
+      id: 'debug-preview',
+      icon: 'auto_awesome',
+      title: 'Discover what’s new',
+      subtitle: 'Preview the update announcement and explore new features.',
+      videoUrl: 'https://vimeo.com/1244135104',
+      ctaLabel: 'Explore App',
+      ctaAction: 'home',
+      tag: 'PREVIEW',
+    );
+    debugPrint(
+        'Whats New debug preview: published reels=${reels.length}, legacy videos=${videoCards.length}');
+    return WhatsNewRelease(
+      enabled: true,
+      version: info.version,
+      title: release?.title ?? "What's New",
+      subtitle: release?.subtitle ?? '',
+      publishedAt: release?.publishedAt ?? '',
+      cards: cards.isEmpty ? const [sample] : cards,
+      reels: reels.isNotEmpty
+          ? reels
+          : (videoCards.isNotEmpty ? videoCards : const [sample]),
+    );
+  }
+
   /// Version from the *installed application*, not a hardcoded Dart constant.
   static Future<PackageInfo> installedPackage() => PackageInfo.fromPlatform();
 
@@ -94,13 +136,16 @@ class WhatsNewService {
 
   static Future<bool> shouldShow(
       WhatsNewRelease release, PackageInfo info) async {
-    if (!release.enabled || release.cards.isEmpty) return false;
-    // The server must publish this installed release, not an unrelated one.
+    if (!release.enabled || release.reels.isEmpty) return false;
+    // Debug preview can display any active published release repeatedly.
+    // Production continues enforcing the installed app version and seen key.
+    if (previewOnEveryDebugLaunch) return true;
     if (release.version != info.version) return false;
     return !(await hasSeen(info));
   }
 
   static Future<void> markSeen(PackageInfo info) async {
+    if (previewOnEveryDebugLaunch) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_seenKey, installedKey(info));
     debugPrint('Whats New acknowledged for ${installedKey(info)}');

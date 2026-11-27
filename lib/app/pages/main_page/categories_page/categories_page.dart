@@ -1,3 +1,4 @@
+import 'certified_courses_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:provider/provider.dart';
@@ -83,6 +84,34 @@ class _CategoriesPageState extends State<CategoriesPage> {
     trendCategories = await CategoriesService.trendCategories();
   }
 
+  Widget _certifiedCategoryCard() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Card(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Color(0xFFE8ECF2))),
+          child: ListTile(
+            contentPadding: const EdgeInsets.all(15),
+            leading: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                    color: const Color(0xFFE8F0FF),
+                    borderRadius: BorderRadius.circular(13)),
+                child: const Icon(Icons.workspace_premium_outlined,
+                    color: Color(0xFF1646C8))),
+            title: const Text('Certified Courses',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold, color: Color(0xFF101828))),
+            subtitle: const Text('Explore certification programs'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const CertifiedCoursesPage())),
+          ),
+        ),
+      );
+
   Widget _categoryCard(CategoryModel category, int index) {
     final bool hasSubCategories = category.subCategories?.isNotEmpty ?? false;
 
@@ -96,7 +125,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
         16,
         0,
         16,
-        index == categories.length - 1 ? 0 : 12,
+        12,
       ),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -407,13 +436,15 @@ class _CategoriesPageState extends State<CategoriesPage> {
                     )
                   else
                     Column(
-                      children: List.generate(
-                        categories.length,
-                        (index) => _categoryCard(
-                          categories[index],
-                          index,
-                        ),
-                      ),
+                      children: [
+                        for (int index = 0; index < categories.length; index++)
+                          if (_categoryPriority(categories[index].title) < 2)
+                            _categoryCard(categories[index], index),
+                        _certifiedCategoryCard(),
+                        for (int index = 0; index < categories.length; index++)
+                          if (_categoryPriority(categories[index].title) >= 2)
+                            _categoryCard(categories[index], index),
+                      ],
                     ),
                   space(120),
                 ],

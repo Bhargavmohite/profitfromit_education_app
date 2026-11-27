@@ -7,6 +7,7 @@ class WhatsNewRelease {
     required this.subtitle,
     required this.publishedAt,
     required this.cards,
+    this.reels = const [],
   });
 
   final bool enabled;
@@ -15,6 +16,7 @@ class WhatsNewRelease {
   final String subtitle;
   final String publishedAt;
   final List<WhatsNewCard> cards;
+  final List<WhatsNewCard> reels;
 
   factory WhatsNewRelease.fromJson(Map<String, dynamic> json) {
     final rawCards = json['cards'];
@@ -24,6 +26,11 @@ class WhatsNewRelease {
       title: (json['title'] ?? "What's New").toString(),
       subtitle: (json['subtitle'] ?? '').toString(),
       publishedAt: (json['published_at'] ?? '').toString(),
+      reels: (json['reels'] is List ? json['reels'] as List : const [])
+          .whereType<Map>()
+          .map((item) => WhatsNewCard.fromJson(Map<String, dynamic>.from(item)))
+          .where((item) => item.hasVideo)
+          .toList(),
       cards: rawCards is List
           ? rawCards
               .whereType<Map>()
@@ -46,6 +53,7 @@ class WhatsNewCard {
     required this.ctaLabel,
     required this.ctaAction,
     required this.tag,
+    this.imageUrl = '',
   });
 
   final String id;
@@ -56,9 +64,11 @@ class WhatsNewCard {
   final String ctaLabel;
   final String ctaAction;
   final String tag;
+  final String imageUrl;
 
   bool get hasVideo => videoUrl != null && videoUrl!.trim().isNotEmpty;
-  bool get hasAction => ctaAction.trim().isNotEmpty && ctaLabel.trim().isNotEmpty;
+  bool get hasAction =>
+      ctaAction.trim().isNotEmpty && ctaLabel.trim().isNotEmpty;
 
   factory WhatsNewCard.fromJson(Map<String, dynamic> json) {
     final value = (json['video_url'] ?? '').toString().trim();
@@ -70,6 +80,7 @@ class WhatsNewCard {
       videoUrl: value.isEmpty ? null : value,
       ctaLabel: (json['cta_label'] ?? '').toString(),
       ctaAction: (json['cta_action'] ?? '').toString(),
+      imageUrl: (json['image_url'] ?? '').toString(),
       tag: (json['tag'] ?? 'NEW').toString(),
     );
   }

@@ -1,6 +1,7 @@
 // ignore_for_file: unnecessary_null_comparison
 
 import 'dart:async';
+import 'package:webinar/app/pages/main_page/categories_page/certified_courses_page.dart';
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
@@ -40,16 +41,27 @@ import '../../../../../common/utils/currency_utils.dart';
 import '../../../../models/content_model.dart';
 import '../../../../widgets/main_widget/blog_widget/blog_widget.dart';
 
-class SingleCoursePage extends StatefulWidget {
+class SingleCoursePage extends StatelessWidget {
   static const String pageName = '/single-course';
-
   const SingleCoursePage({super.key});
-
   @override
-  State<SingleCoursePage> createState() => _SingleCoursePageState();
+  Widget build(BuildContext context) {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is CertifiedCourseArguments) {
+      return CertifiedCourseDetails(id: args.id);
+    }
+    return const _RegularSingleCoursePage();
+  }
 }
 
-class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerProviderStateMixin {
+class _RegularSingleCoursePage extends StatefulWidget {
+  const _RegularSingleCoursePage();
+  @override
+  State<_RegularSingleCoursePage> createState() => _SingleCoursePageState();
+}
+
+class _SingleCoursePageState extends State<_RegularSingleCoursePage>
+    with SingleTickerProviderStateMixin {
   bool isLoading = true;
   bool isPrivate = false;
 
@@ -167,17 +179,19 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
     await Future.delayed(const Duration(milliseconds: 500));
 
     // ignore_for_file: use_build_context_synchronously
-    int id = courseData?.id ?? (ModalRoute.of(context)!.settings.arguments as List)[0];
+    int id = courseData?.id ??
+        (ModalRoute.of(context)!.settings.arguments as List)[0];
     try {
-      isBundleCourse = courseData != null ? courseData?.type == 'bundle' : (ModalRoute
-          .of(context)!
-          .settings
-          .arguments as List)[1];
-    } catch (_) {} finally {
+      isBundleCourse = courseData != null
+          ? courseData?.type == 'bundle'
+          : (ModalRoute.of(context)!.settings.arguments as List)[1];
+    } catch (_) {
+    } finally {
       isBundleCourse = false;
     }
     try {
-      commentId = commentId ?? (ModalRoute.of(context)!.settings.arguments as List)[2];
+      commentId =
+          commentId ?? (ModalRoute.of(context)!.settings.arguments as List)[2];
     } catch (_) {}
 
     try {
@@ -190,12 +204,12 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
 
     log('is Bundle: $isBundleCourse =================> id: $id');
 
-    courseData = await CourseService.getSingleCourseData(id, isBundleCourse, isPrivate: isPrivate);
+    courseData = await CourseService.getSingleCourseData(id, isBundleCourse,
+        isPrivate: isPrivate);
 
     debugPrint("course id ===============> $id");
     debugPrint("lesson id ===============> $lessonId");
     debugPrint("courseData ===============> ${courseData?.toJson()}");
-
 
     if (courseData != null && isBundleCourse) {
       getBundleCourses();
@@ -209,7 +223,7 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
       showComment();
     }
 
-    if(!mounted) return;
+    if (!mounted) return;
     setState(() {
       isLoading = false;
     });
@@ -225,8 +239,9 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
     contentData = await CourseService.getContent(courseData!.id!);
 
     if (lessonId != null && contentData != null) {
-      if(courseData!.authHasBought == true) {
-        final result = findLessonById(contents: contentData, lessonId: int.parse(lessonId.toString()));
+      if (courseData!.authHasBought == true) {
+        final result = findLessonById(
+            contents: contentData, lessonId: int.parse(lessonId.toString()));
         if (result != null) {
           final ContentItem item = result.item;
           if (item.can?.view == true) {
@@ -253,14 +268,14 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
         }
       }
     }
-    if(mounted) {
+    if (mounted) {
       setState(() {});
     }
   }
 
   getBundleCourses() async {
     bundleCourses = await CourseService.bundleCourses(courseData!.id!);
-    if(!mounted) return;
+    if (!mounted) return;
     setState(() {});
   }
 
@@ -272,13 +287,18 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
       for (var i = 0; i < (courseData?.comments.length ?? 0); i++) {
         if (commentId == courseData?.comments[i].id) {
           // print(courseData?.comments[i].globalKey.findWidget);
-          scrollController.animateTo((courseData!.comments[i].globalKey.findWidget ?? 0.0) > 230 ? (courseData!.comments[i].globalKey.findWidget ?? 0.0) - 230 : 0, duration: const Duration(milliseconds: 400), curve: Curves.linearToEaseOut);
+          scrollController.animateTo(
+              (courseData!.comments[i].globalKey.findWidget ?? 0.0) > 230
+                  ? (courseData!.comments[i].globalKey.findWidget ?? 0.0) - 230
+                  : 0,
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.linearToEaseOut);
         }
       }
 
       commentId = null;
     });
-    if(!mounted) return;
+    if (!mounted) return;
     setState(() {});
   }
 
@@ -294,25 +314,50 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                 : Stack(
                     children: [
                       Positioned.fill(
-                        child: (token.isEmpty && (PublicData.apiConfigData?['webinar_private_content_status'] ?? '0') == '1')
+                        child: (token.isEmpty &&
+                                (PublicData.apiConfigData?[
+                                            'webinar_private_content_status'] ??
+                                        '0') ==
+                                    '1')
                             ? SingleCourseWidget.privateContent()
-                            : (token.isNotEmpty && (PublicData.apiConfigData?['sequence_content_status'] ?? '0') == '1' && locator<UserProvider>().profile?.accessContent == 0)
+                            : (token.isNotEmpty &&
+                                    (PublicData.apiConfigData?[
+                                                'sequence_content_status'] ??
+                                            '0') ==
+                                        '1' &&
+                                    locator<UserProvider>()
+                                            .profile
+                                            ?.accessContent ==
+                                        0)
                                 ? SingleCourseWidget.pendingVerification()
                                 : NestedScrollView(
                                     controller: scrollController,
                                     physics: const BouncingScrollPhysics(),
                                     floatHeaderSlivers: false,
-                                    headerSliverBuilder: (context, innerBoxIsScrolled) {
+                                    headerSliverBuilder:
+                                        (context, innerBoxIsScrolled) {
                                       return [
                                         // course video + title + teacher info
                                         SliverToBoxAdapter(
                                           child: Padding(
                                             padding: padding(),
                                             child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
                                               children: [
-                                                if (courseData?.activeSpecialOffer != null) ...{
-                                                  SpecialOfferWidget(courseData?.activeSpecialOffer?.toDate ?? 0, courseData?.activeSpecialOffer?.percent?.toString() ?? '0'),
+                                                if (courseData
+                                                        ?.activeSpecialOffer !=
+                                                    null) ...{
+                                                  SpecialOfferWidget(
+                                                      courseData
+                                                              ?.activeSpecialOffer
+                                                              ?.toDate ??
+                                                          0,
+                                                      courseData
+                                                              ?.activeSpecialOffer
+                                                              ?.percent
+                                                              ?.toString() ??
+                                                          '0'),
                                                 },
 
                                                 space(14),
@@ -328,14 +373,25 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                                 // rate
                                                 Row(
                                                   children: [
-                                                    ratingBar(courseData?.rate?.toString() ?? '0'),
+                                                    ratingBar(courseData?.rate
+                                                            ?.toString() ??
+                                                        '0'),
                                                     space(0, width: 4),
                                                     Container(
-                                                      padding: padding(horizontal: 6, vertical: 3),
-                                                      decoration: BoxDecoration(color: greyE7, borderRadius: borderRadius()),
+                                                      padding: padding(
+                                                          horizontal: 6,
+                                                          vertical: 3),
+                                                      decoration: BoxDecoration(
+                                                          color: greyE7,
+                                                          borderRadius:
+                                                              borderRadius()),
                                                       child: Text(
-                                                        courseData?.reviewsCount?.toString() ?? '',
-                                                        style: style10Regular().copyWith(color: greyB2),
+                                                        courseData?.reviewsCount
+                                                                ?.toString() ??
+                                                            '',
+                                                        style: style10Regular()
+                                                            .copyWith(
+                                                                color: greyB2),
                                                       ),
                                                     )
                                                   ],
@@ -343,16 +399,40 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
 
                                                 space(18),
 
-                                                if (courseData?.videoDemo != null) ...{
-                                                  if (courseData?.videoDemoSource == 'youtube' || courseData?.videoDemoSource == 'vimeo') ...{
-                                                    PodVideoPlayerDev(courseData?.videoDemo ?? '', courseData?.videoDemoSource ?? '', Constants.singleCourseRouteObserver),
+                                                if (courseData?.videoDemo !=
+                                                    null) ...{
+                                                  if (courseData
+                                                              ?.videoDemoSource ==
+                                                          'youtube' ||
+                                                      courseData
+                                                              ?.videoDemoSource ==
+                                                          'vimeo') ...{
+                                                    PodVideoPlayerDev(
+                                                        courseData?.videoDemo ??
+                                                            '',
+                                                        courseData
+                                                                ?.videoDemoSource ??
+                                                            '',
+                                                        Constants
+                                                            .singleCourseRouteObserver),
                                                   } else ...{
-                                                    CourseVideoPlayer(courseData?.videoDemo ?? '', courseData?.imageCover ?? '', Constants.singleCourseRouteObserver)
+                                                    CourseVideoPlayer(
+                                                        courseData?.videoDemo ??
+                                                            '',
+                                                        courseData
+                                                                ?.imageCover ??
+                                                            '',
+                                                        Constants
+                                                            .singleCourseRouteObserver)
                                                   }
                                                 } else ...{
                                                   ClipRRect(
-                                                    borderRadius: borderRadius(),
-                                                    child: fadeInImage(courseData?.image ?? '', getSize().width, 210),
+                                                    borderRadius:
+                                                        borderRadius(),
+                                                    child: fadeInImage(
+                                                        courseData?.image ?? '',
+                                                        getSize().width,
+                                                        210),
                                                   )
                                                 },
 
@@ -360,18 +440,37 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
 
                                                 // teacher profile
                                                 Row(
-                                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment
+                                                          .spaceBetween,
                                                   children: [
-                                                    userProfile(courseData!.teacher!, showRate: true),
-                                                    closeButton(AppAssets.menuCircleSvg, icColor: greyB2, onTap: () {
-                                                      SingleCourseWidget.showOptionsDialog(courseData!, token, isBundle: isBundleCourse);
+                                                    userProfile(
+                                                        courseData!.teacher!,
+                                                        showRate: true),
+                                                    closeButton(
+                                                        AppAssets.menuCircleSvg,
+                                                        icColor: greyB2,
+                                                        onTap: () {
+                                                      SingleCourseWidget
+                                                          .showOptionsDialog(
+                                                              courseData!,
+                                                              token,
+                                                              isBundle:
+                                                                  isBundleCourse);
                                                     }),
                                                   ],
                                                 ),
 
-                                                if ((courseData?.authHasBought == false) && (courseData?.cashbackRules.isNotEmpty ?? false)) ...{
+                                                if ((courseData
+                                                            ?.authHasBought ==
+                                                        false) &&
+                                                    (courseData?.cashbackRules
+                                                            .isNotEmpty ??
+                                                        false)) ...{
                                                   space(16),
-                                                  helperBox(AppAssets.walletSvg, appText.getCashback,
+                                                  helperBox(
+                                                      AppAssets.walletSvg,
+                                                      appText.getCashback,
                                                       '${isBundleCourse ? appText.purchaseThisProductAndGet : appText.purchaseThisCourseAndGet}${courseData?.cashbackRules.first.amountType == 'percent' ? '%${courseData!.cashbackRules.first.amount ?? 0}' : CurrencyUtils.calculator(courseData!.cashbackRules.first.amount ?? 0)} ${appText.cashback}',
                                                       horizontalPadding: 0),
                                                 }
@@ -385,11 +484,15 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                           pinned: true,
                                           centerTitle: true,
                                           automaticallyImplyLeading: false,
-                                          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-                                          shadowColor: Theme.of(context).scaffoldBackgroundColor.withValues(alpha: .2),
+                                          backgroundColor: Theme.of(context)
+                                              .scaffoldBackgroundColor,
+                                          shadowColor: Theme.of(context)
+                                              .scaffoldBackgroundColor
+                                              .withValues(alpha: .2),
                                           elevation: 10,
                                           titleSpacing: 0,
-                                          title: tabBar(onChangeTab, tabController, [
+                                          title: tabBar(
+                                              onChangeTab, tabController, [
                                             Tab(
                                               text: appText.information,
                                               height: 32,
@@ -410,41 +513,64 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                         ),
                                       ];
                                     },
-                                    body: TabBarView(physics: const BouncingScrollPhysics(), controller: tabController, children: [
-                                      // information page
-                                      SingleCourseWidget.informationPage(courseData!, viewMore, () {
-                                        setState(() {
-                                          viewMore = !viewMore;
-                                        });
-                                      }, () => setState(() {}), bundleCourses: bundleCourses),
+                                    body: TabBarView(
+                                        physics: const BouncingScrollPhysics(),
+                                        controller: tabController,
+                                        children: [
+                                          // information page
+                                          SingleCourseWidget.informationPage(
+                                              courseData!, viewMore, () {
+                                            setState(() {
+                                              viewMore = !viewMore;
+                                            });
+                                          }, () => setState(() {}),
+                                              bundleCourses: bundleCourses),
 
-                                      // content page
-                                      SingleCourseWidget.contentPage(courseData!, contentData, bundleCourses: bundleCourses, token: token),
+                                          // content page
+                                          SingleCourseWidget.contentPage(
+                                              courseData!, contentData,
+                                              bundleCourses: bundleCourses,
+                                              token: token),
 
-                                      // reviews page
-                                      SingleCourseWidget.reviewsPage(
-                                        courseData!,
-                                      ),
+                                          // reviews page
+                                          SingleCourseWidget.reviewsPage(
+                                            courseData!,
+                                          ),
 
-                                      // comments page
-                                      SingleCourseWidget.commentsPage(
-                                        courseData!,
-                                      ),
-                                    ]),
+                                          // comments page
+                                          SingleCourseWidget.commentsPage(
+                                            courseData!,
+                                          ),
+                                        ]),
                                   ),
                       ),
-                      if ((token.isEmpty && (PublicData.apiConfigData?['webinar_private_content_status'] ?? '0') == '1')) ...{
+                      if ((token.isEmpty &&
+                          (PublicData.apiConfigData?[
+                                      'webinar_private_content_status'] ??
+                                  '0') ==
+                              '1')) ...{
                         // login buttons
                         AnimatedPositioned(
                             duration: const Duration(milliseconds: 350),
                             bottom: 0,
                             child: Container(
                               width: getSize().width,
-                              padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 30),
-                              decoration: BoxDecoration(color: Colors.white, boxShadow: [boxShadow(Colors.black.withValues(alpha: .1), blur: 15, y: -3)], borderRadius: const BorderRadius.vertical(top: Radius.circular(30))),
+                              padding: const EdgeInsets.only(
+                                  left: 20, right: 20, top: 20, bottom: 30),
+                              decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  boxShadow: [
+                                    boxShadow(
+                                        Colors.black.withValues(alpha: .1),
+                                        blur: 15,
+                                        y: -3)
+                                  ],
+                                  borderRadius: const BorderRadius.vertical(
+                                      top: Radius.circular(30))),
                               child: button(
                                   onTap: () async {
-                                    nextRoute(LoginPage.pageName, isClearBackRoutes: true);
+                                    nextRoute(LoginPage.pageName,
+                                        isClearBackRoutes: true);
                                   },
                                   width: getSize().width,
                                   height: 52,
@@ -459,33 +585,73 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                             bottom: showInformationButton ? 0 : -150,
                             child: Container(
                                 width: getSize().width,
-                                padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 30),
-                                decoration: BoxDecoration(color: Colors.white, boxShadow: [boxShadow(Colors.black.withValues(alpha: .1), blur: 15, y: -3)], borderRadius: const BorderRadius.vertical(top: Radius.circular(30))),
+                                padding: const EdgeInsets.only(
+                                    left: 20, right: 20, top: 20, bottom: 30),
+                                decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    boxShadow: [
+                                      boxShadow(
+                                          Colors.black.withValues(alpha: .1),
+                                          blur: 15,
+                                          y: -3)
+                                    ],
+                                    borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(30))),
                                 child: Column(
                                   children: [
                                     // price or percent
-                                    if ((courseData?.authHasBought == false)) ...{
+                                    if ((courseData?.authHasBought ==
+                                        false)) ...{
                                       if (token.isNotEmpty) ...{
                                         Row(
                                           children: [
                                             Text(
                                               appText.price,
-                                              style: style14Regular().copyWith(color: greyA5),
+                                              style: style14Regular()
+                                                  .copyWith(color: greyA5),
                                             ),
                                             const Spacer(),
                                             Text(
-                                              ((courseData?.price ?? 0) == 0) ? appText.free : CurrencyUtils.calculator(courseData!.price ?? 0),
+                                              ((courseData?.price ?? 0) == 0)
+                                                  ? appText.free
+                                                  : CurrencyUtils.calculator(
+                                                      courseData!.price ?? 0),
                                               style: style12Regular().copyWith(
-                                                color: (courseData!.discountPercent ?? 0) > 0 ? greyCF : green77(),
-                                                decoration: (courseData!.discountPercent ?? 0) > 0 ? TextDecoration.lineThrough : TextDecoration.none,
-                                                decorationColor: (courseData!.discountPercent ?? 0) > 0 ? greyCF : green77(),
+                                                color:
+                                                    (courseData!.discountPercent ??
+                                                                0) >
+                                                            0
+                                                        ? greyCF
+                                                        : green77(),
+                                                decoration: (courseData!
+                                                                .discountPercent ??
+                                                            0) >
+                                                        0
+                                                    ? TextDecoration.lineThrough
+                                                    : TextDecoration.none,
+                                                decorationColor:
+                                                    (courseData!.discountPercent ??
+                                                                0) >
+                                                            0
+                                                        ? greyCF
+                                                        : green77(),
                                               ),
                                             ),
-                                            if ((courseData!.discountPercent ?? 0) > 0) ...{
+                                            if ((courseData!.discountPercent ??
+                                                    0) >
+                                                0) ...{
                                               space(0, width: 8),
                                               Text(
-                                                CurrencyUtils.calculator((courseData!.price ?? 0) - ((courseData!.price ?? 0) * (courseData!.discountPercent ?? 0) ~/ 100)),
-                                                style: style14Regular().copyWith(
+                                                CurrencyUtils.calculator(
+                                                    (courseData!.price ?? 0) -
+                                                        ((courseData!.price ??
+                                                                0) *
+                                                            (courseData!
+                                                                    .discountPercent ??
+                                                                0) ~/
+                                                            100)),
+                                                style:
+                                                    style14Regular().copyWith(
                                                   color: green77(),
                                                 ),
                                               ),
@@ -498,45 +664,80 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                             Expanded(
                                                 child: button(
                                                     onTap: () async {
-                                                      if (((courseData?.price ?? 0) == 0)) {
+                                                      if (((courseData?.price ??
+                                                              0) ==
+                                                          0)) {
                                                         setState(() {
-                                                          isEnrollLoading = true;
+                                                          isEnrollLoading =
+                                                              true;
                                                         });
 
-                                                        bool res = isBundleCourse ? await PurchaseService.bundlesFree(courseData!.id!) : await PurchaseService.courseFree(courseData!.id!);
+                                                        bool res = isBundleCourse
+                                                            ? await PurchaseService
+                                                                .bundlesFree(
+                                                                    courseData!
+                                                                        .id!)
+                                                            : await PurchaseService
+                                                                .courseFree(
+                                                                    courseData!
+                                                                        .id!);
 
                                                         if (res) {
                                                           getData();
                                                         }
 
                                                         setState(() {
-                                                          isEnrollLoading = false;
+                                                          isEnrollLoading =
+                                                              false;
                                                         });
 
                                                         return;
                                                       }
 
-                                                      if (courseData!.tickets.isNotEmpty || (courseData!.points != null && courseData!.points != 0)) {
-                                                        SingleCourseWidget.pricingPlanDialog(courseData!).then((bool? value) {
-                                                          if (value != null && value) {
+                                                      if (courseData!.tickets
+                                                              .isNotEmpty ||
+                                                          (courseData!.points !=
+                                                                  null &&
+                                                              courseData!
+                                                                      .points !=
+                                                                  0)) {
+                                                        SingleCourseWidget
+                                                                .pricingPlanDialog(
+                                                                    courseData!)
+                                                            .then(
+                                                                (bool? value) {
+                                                          if (value != null &&
+                                                              value) {
                                                             courseData = null;
                                                             getData();
-                                                            nextRoute(CartPage.pageName);
+                                                            nextRoute(CartPage
+                                                                .pageName);
                                                           }
                                                         });
                                                         return;
                                                       } else {
                                                         setState(() {
-                                                          isEnrollLoading = true;
+                                                          isEnrollLoading =
+                                                              true;
                                                         });
 
-                                                        bool status = await CartService.add(courseData?.id?.toString() ?? '', isBundleCourse ? 'bundle' : 'webinar', '');
+                                                        bool status =
+                                                            await CartService.add(
+                                                                courseData?.id
+                                                                        ?.toString() ??
+                                                                    '',
+                                                                isBundleCourse
+                                                                    ? 'bundle'
+                                                                    : 'webinar',
+                                                                '');
 
                                                         setState(() {
-                                                          isEnrollLoading = false;
+                                                          isEnrollLoading =
+                                                              false;
                                                         });
                                                         if (status) {
-                                                          nextRoute(CartPage.pageName);
+                                                          nextRoute(CartPage
+                                                              .pageName);
                                                         }
                                                       }
                                                     },
@@ -545,8 +746,10 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                                     text: appText.enrollOnClass,
                                                     bgColor: green77(),
                                                     textColor: Colors.white,
-                                                    isLoading: isEnrollLoading)),
-                                            if (courseData?.subscribe ?? false) ...{
+                                                    isLoading:
+                                                        isEnrollLoading)),
+                                            if (courseData?.subscribe ??
+                                                false) ...{
                                               space(0, width: 16),
                                               Expanded(
                                                   child: button(
@@ -555,8 +758,12 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                                         // It does not mean that the logged-in user currently owns an
                                                         // active subscription plan. The API exposes that separately as
                                                         // `auth_has_subscription`.
-                                                        if (courseData?.authHasSubscription != true) {
-                                                          await nextRoute(SubscriptionPage.pageName);
+                                                        if (courseData
+                                                                ?.authHasSubscription !=
+                                                            true) {
+                                                          await nextRoute(
+                                                              SubscriptionPage
+                                                                  .pageName);
 
                                                           // Refresh the course after the user returns from the
                                                           // subscription plans/payment flow.
@@ -567,10 +774,15 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                                         }
 
                                                         setState(() {
-                                                          isSubscribeLoading = true;
+                                                          isSubscribeLoading =
+                                                              true;
                                                         });
 
-                                                        final bool res = await CartService.subscribeApplay(courseData!.id!);
+                                                        final bool res =
+                                                            await CartService
+                                                                .subscribeApplay(
+                                                                    courseData!
+                                                                        .id!);
 
                                                         if (res) {
                                                           await getData();
@@ -578,17 +790,20 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
 
                                                         if (mounted) {
                                                           setState(() {
-                                                            isSubscribeLoading = false;
+                                                            isSubscribeLoading =
+                                                                false;
                                                           });
                                                         }
                                                       },
                                                       width: getSize().width,
                                                       height: 52,
                                                       text: appText.subscribe,
-                                                      bgColor: Colors.transparent,
+                                                      bgColor:
+                                                          Colors.transparent,
                                                       textColor: green77(),
                                                       borderColor: green77(),
-                                                      isLoading: isSubscribeLoading,
+                                                      isLoading:
+                                                          isSubscribeLoading,
                                                       loadingColor: green77())),
                                             }
                                           ],
@@ -596,7 +811,8 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                       } else ...{
                                         button(
                                             onTap: () {
-                                              nextRoute(LoginPage.pageName, isClearBackRoutes: true);
+                                              nextRoute(LoginPage.pageName,
+                                                  isClearBackRoutes: true);
                                             },
                                             width: getSize().width,
                                             height: 53,
@@ -607,11 +823,13 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                     } else ...{
                                       // progress
                                       Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             '${courseData?.progressPercent ?? 0}% ${appText.completed}',
-                                            style: style10Regular().copyWith(color: greyA5),
+                                            style: style10Regular()
+                                                .copyWith(color: greyA5),
                                           ),
                                           space(6),
                                           LayoutBuilder(
@@ -619,13 +837,23 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                               return Container(
                                                 width: constraints.maxWidth,
                                                 height: 4,
-                                                alignment: AlignmentDirectional.centerStart,
+                                                alignment: AlignmentDirectional
+                                                    .centerStart,
                                                 child: Container(
-                                                  width: ((courseData?.progressPercent ?? 0) > 0) ? constraints.maxWidth * ((courseData?.progressPercent ?? 0) / 100) : 5,
+                                                  width: ((courseData
+                                                                  ?.progressPercent ??
+                                                              0) >
+                                                          0)
+                                                      ? constraints.maxWidth *
+                                                          ((courseData?.progressPercent ??
+                                                                  0) /
+                                                              100)
+                                                      : 5,
                                                   height: 4,
                                                   decoration: BoxDecoration(
                                                     color: green77(),
-                                                    borderRadius: borderRadius(),
+                                                    borderRadius:
+                                                        borderRadius(),
                                                   ),
                                                 ),
                                               );
@@ -633,10 +861,14 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                           ),
                                           space(12),
                                           if (courseData?.type != 'bundle') ...{
-                                            if (courseData?.meetingUrl != null && courseData?.meetingUrl != "") ...{
+                                            if (courseData?.meetingUrl !=
+                                                    null &&
+                                                courseData?.meetingUrl !=
+                                                    "") ...{
                                               button(
                                                   onTap: () {
-                                                    launchUrlString(courseData!.meetingUrl!);
+                                                    launchUrlString(courseData!
+                                                        .meetingUrl!);
                                                   },
                                                   width: getSize().width,
                                                   height: 52,
@@ -646,20 +878,31 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                                                   raduis: 15),
                                               space(12),
                                             },
-                                            if (courseData?.meetingNotification != null && courseData?.meetingNotification != "") ...{
+                                            if (courseData
+                                                        ?.meetingNotification !=
+                                                    null &&
+                                                courseData
+                                                        ?.meetingNotification !=
+                                                    "") ...{
                                               Text(
-                                                courseData?.meetingNotification ?? "",
-                                                style: style14Regular().copyWith(color: red49),
+                                                courseData
+                                                        ?.meetingNotification ??
+                                                    "",
+                                                style: style14Regular()
+                                                    .copyWith(color: red49),
                                               ),
                                               space(12),
                                             },
                                           },
                                           button(
                                               onTap: () {
-                                                if (courseData?.type == 'bundle') {
+                                                if (courseData?.type ==
+                                                    'bundle') {
                                                   tabController.animateTo(1);
                                                 } else {
-                                                  nextRoute(LearningPage.pageName, arguments: courseData);
+                                                  nextRoute(
+                                                      LearningPage.pageName,
+                                                      arguments: courseData);
                                                 }
                                               },
                                               width: getSize().width,
@@ -681,11 +924,22 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                               bottom: canSubmitReview ? 0 : -150,
                               child: Container(
                                 width: getSize().width,
-                                padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 30),
-                                decoration: BoxDecoration(color: Colors.white, boxShadow: [boxShadow(Colors.black.withValues(alpha: .1), blur: 15, y: -3)], borderRadius: const BorderRadius.vertical(top: Radius.circular(30))),
+                                padding: const EdgeInsets.only(
+                                    left: 20, right: 20, top: 20, bottom: 30),
+                                decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    boxShadow: [
+                                      boxShadow(
+                                          Colors.black.withValues(alpha: .1),
+                                          blur: 15,
+                                          y: -3)
+                                    ],
+                                    borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(30))),
                                 child: button(
                                     onTap: () async {
-                                      bool? res = await SingleCourseWidget.showSetReviewDialog(courseData!);
+                                      bool? res = await SingleCourseWidget
+                                          .showSetReviewDialog(courseData!);
 
                                       if (res != null && res) {
                                         getData();
@@ -705,11 +959,23 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
                           bottom: canSubmitComment ? 0 : -150,
                           child: Container(
                             width: getSize().width,
-                            padding: const EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 30),
-                            decoration: BoxDecoration(color: Colors.white, boxShadow: [boxShadow(Colors.black.withValues(alpha: .1), blur: 15, y: -3)], borderRadius: const BorderRadius.vertical(top: Radius.circular(30))),
+                            padding: const EdgeInsets.only(
+                                left: 20, right: 20, top: 20, bottom: 30),
+                            decoration: BoxDecoration(
+                                color: Colors.white,
+                                boxShadow: [
+                                  boxShadow(Colors.black.withValues(alpha: .1),
+                                      blur: 15, y: -3)
+                                ],
+                                borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(30))),
                             child: button(
                                 onTap: () async {
-                                  bool? res = await BlogWidget.showReplayDialog(courseData!.id!, null, itemName: isBundleCourse ? 'bundle' : 'webinar');
+                                  bool? res = await BlogWidget.showReplayDialog(
+                                      courseData!.id!, null,
+                                      itemName: isBundleCourse
+                                          ? 'bundle'
+                                          : 'webinar');
 
                                   if (res != null && res) {
                                     getData();
@@ -729,10 +995,12 @@ class _SingleCoursePageState extends State<SingleCoursePage> with SingleTickerPr
     );
   }
 
-
-  DeepLinkContentResult? findLessonById({required List<ContentModel> contents, required int lessonId}) {
+  DeepLinkContentResult? findLessonById(
+      {required List<ContentModel> contents, required int lessonId}) {
     try {
-      for (int chapterIndex = 0; chapterIndex < contents.length; chapterIndex++) {
+      for (int chapterIndex = 0;
+          chapterIndex < contents.length;
+          chapterIndex++) {
         final ContentModel chapter = contents[chapterIndex];
         final List<ContentItem> items = chapter.items ?? [];
         for (int itemIndex = 0; itemIndex < items.length; itemIndex++) {
