@@ -1,6 +1,7 @@
 name: webinar
 description: webinar project.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
 version: 1.4.9+411
 
 #environment:
@@ -35,6 +36,7 @@ dependencies:
   google_sign_in: ^7.2.0
   flutter_facebook_auth: ^7.0.0
   url_launcher: ^6.1.12
+  package_info_plus: ^8.0.0
   add_2_calendar: ^3.0.1
   http: ^1.1.2
   flutter_widget_from_html: ^0.15.0

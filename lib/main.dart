@@ -35,6 +35,7 @@ import 'package:webinar/app/pages/offline_page/offline_list_course_page.dart';
 import 'package:webinar/app/pages/offline_page/offline_single_content_page.dart';
 import 'package:webinar/app/pages/offline_page/offline_single_course_page.dart';
 import 'package:webinar/app/widgets/seasonal/diwali_greeting_gate.dart';
+import 'package:webinar/app/widgets/app_update/app_update_gate.dart';
 import 'package:webinar/app/providers/drawer_provider.dart';
 import 'package:webinar/common/data/app_data.dart';
 import 'package:webinar/common/data/app_language.dart';
@@ -233,9 +234,11 @@ class _MyAppState extends State<MyApp> {
           _diwaliRouteObserver,
         ],
         // Overlay above the active screen. No changes to login or navigation.
-        builder: (context, child) => DiwaliGreetingGate(
-          routeObserver: _diwaliRouteObserver,
-          child: child ?? const SizedBox.shrink(),
+        builder: (context, child) => AppUpdateGate(
+          child: DiwaliGreetingGate(
+            routeObserver: _diwaliRouteObserver,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
         scrollBehavior: ScrollConfiguration.of(context).copyWith(
           dragDevices: {
