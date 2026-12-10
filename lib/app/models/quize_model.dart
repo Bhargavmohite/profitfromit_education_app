@@ -3,6 +3,8 @@ import 'package:webinar/app/models/user_model.dart';
 
 import 'course_model.dart';
 
+int? _quizInt(dynamic value) => num.tryParse(value?.toString() ?? '')?.toInt();
+
 
 class QuizModel {
   int? id;
@@ -25,11 +27,11 @@ class QuizModel {
     quiz = json['quiz'] != null ? Quiz?.fromJson(json['quiz']) : null;
     webinar = json['webinar'] != null ? CourseModel?.fromJson(json['webinar']) : null;
     user = json['user'] != null ? UserModel?.fromJson(json['user']) : null;
-    usergrade = json['user_grade'];
+    usergrade = _quizInt(json['user_grade']);
     status = json['status'];
     createdat = json['created_at'];
     authcantryagain = json['auth_can_try_again'];
-    counttryagain = json['count_try_again'];
+    counttryagain = _quizInt(json['count_try_again']);
     reviewable = json['reviewable'];
 
     if (json['quiz_review'] != null) {
@@ -39,7 +41,7 @@ class QuizModel {
       });
     }
     
-    answersheet = json['answer_sheet'] != null ? AnswerSheet?.fromJson(json['answer_sheet']) : null;
+    answersheet = json['answer_sheet'] is Map ? AnswerSheet.fromJson(Map<String, dynamic>.from(json['answer_sheet'])) : null;
     
   }
 
@@ -181,8 +183,8 @@ class Question {
     type = json['type'];
     descriptivecorrectanswer = json['descriptive_correct_answer'];
 
-    grade = json['grade'];
-    gradeForUser = int.tryParse(json['grade']) ?? 0;
+    grade = json['grade']?.toString();
+    gradeForUser = int.tryParse(json['grade']?.toString() ?? '') ?? 0;
 
     createdat = json['created_at'];
 
@@ -227,7 +229,7 @@ class Quiz {
   int? questioncount;
   int? totalmark;
   int? passmark;
-  int? averagegrade;
+  num? averagegrade;
   int? studentcount;
   int? certificatescount;
   int? successrate;
@@ -255,9 +257,9 @@ class Quiz {
     time = json['time'];
     authstatus = json['auth_status'];
     questioncount = json['question_count'];
-    totalmark = json['total_mark'];
-    passmark = json['pass_mark'];
-    averagegrade = json['average_grade'];
+    totalmark = _quizInt(json['total_mark']);
+    passmark = _quizInt(json['pass_mark']);
+    averagegrade = num.tryParse(json['average_grade']?.toString() ?? '');
     studentcount = json['student_count'];
     certificatescount = json['certificates_count'];
     successrate = json['success_rate'];
@@ -347,7 +349,7 @@ class QuizReview {
     title = json['title'];
     type = json['type'];
     descriptivecorrectanswer = json['descriptive_correct_answer'];
-    grade = json['grade'];
+    grade = json['grade']?.toString();
     createdat = json['created_at'];
     if (json['answers'] != null) {
       answers = <Answer>[];

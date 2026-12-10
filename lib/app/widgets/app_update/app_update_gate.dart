@@ -84,12 +84,15 @@ class _AppUpdateGateState extends State<AppUpdateGate>
               store.path != '/store/apps/details' ||
               store.queryParameters['id'] != info.packageName)) ||
           (platform == 'ios' && (store.host != 'apps.apple.com' ||
-              !RegExp(r'/id\d+/?$').hasMatch(store.path)))) return;
+              !RegExp(r'/id\d+/?$').hasMatch(store.path)))) {
+        return;
+      }
       String value(String key, String fallback) {
         final text = '${data[key] ?? ''}'.trim();
         return text.isEmpty ? fallback : text;
       }
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _required = _RequiredUpdate(
           installed: '${info.version} (${info.buildNumber})',
           latest: '${value('current_version', 'Latest')} ($minimum)',
@@ -99,6 +102,7 @@ class _AppUpdateGateState extends State<AppUpdateGate>
           platform: platform,
         );
       });
+      }
     } catch (_) {
       // Fail open on initial network failure. Retain an already confirmed lock.
     } finally {

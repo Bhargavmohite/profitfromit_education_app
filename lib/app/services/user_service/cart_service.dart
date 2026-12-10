@@ -23,9 +23,14 @@ class CartService {
       var jsonResponse = jsonDecode(res.body);
       debugPrint("get cart response ==========> ${res.body}");
       if (jsonResponse['success']) {
-        locator<UserProvider>().setCartData(
-            CartModel.fromJson(jsonResponse['data']?['cart'] ?? {}));
-        return CartModel.fromJson(jsonResponse['data']?['cart'] ?? {});
+        final cart = CartModel.fromJson(jsonResponse['data']?['cart'] ?? {});
+        if ((cart.items?.isNotEmpty ?? false) &&
+            (cart.amounts?.total == null || cart.amounts?.subTotal == null ||
+             cart.items!.any((item) => item.price == null))) {
+          throw const FormatException('Missing cart pricing');
+        }
+        locator<UserProvider>().setCartData(cart);
+        return cart;
       } else {
         ErrorHandler()
             .showError(ErrorEnum.error, jsonResponse, readMessage: true);
@@ -116,7 +121,7 @@ class CartService {
       var jsonResponse = jsonDecode(res.body);
 
       if (jsonResponse['success']) {
-        getCart();
+        await getCart();
         showSnackBar(ErrorEnum.success, appText.successAddToCartDesc);
         return true;
       } else {
@@ -207,7 +212,7 @@ class CartService {
   }
 
   static Future<bool> add(
-      String itemId, String itemName, String? specifications) async {
+      String itemId, String itemName, String? specifications, {int? ticketId}) async {
     try {
       String url = '${Constants.baseUrl}panel/cart';
 
@@ -221,7 +226,8 @@ class CartService {
           "item_id": itemId,
           "item_name": safeItemName,
           "specifications": safeSpecifications,
-          "quantity": "1"
+          "quantity": "1",
+          if (ticketId != null) "ticket_id": ticketId.toString()
         },
         isRedirectingStatusCode: false,
       );

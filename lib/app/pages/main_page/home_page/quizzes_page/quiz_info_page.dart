@@ -1,4 +1,5 @@
 import 'package:confetti/confetti.dart';
+import 'package:webinar/app/services/user_service/quiz_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:webinar/app/models/quize_model.dart';
@@ -30,6 +31,8 @@ class _QuizInfoPageState extends State<QuizInfoPage> {
   int? userGrade;
   String status='';
 
+  bool courseLoading = false;
+  int? courseQuizId;
   String beforTabName = '';
 
   late ConfettiController _controllerCenter;
@@ -41,7 +44,14 @@ class _QuizInfoPageState extends State<QuizInfoPage> {
     _controllerCenter = ConfettiController(duration: const Duration(milliseconds: 3500));
 
     
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
+    WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
+      if (!mounted) return;
+      final args = ModalRoute.of(context)!.settings.arguments as List;
+      if (args[0] is int) {
+        courseQuizId = args[0];
+        await loadCourseQuiz();
+        return;
+      }
 
       if((ModalRoute.of(context)!.settings.arguments as List)[0] is QuizModel){
         quizAllData = (ModalRoute.of(context)!.settings.arguments as List)[0];
@@ -78,6 +88,25 @@ class _QuizInfoPageState extends State<QuizInfoPage> {
   }
   
 
+  Future<void> loadCourseQuiz() async {
+    setState(() => courseLoading = true);
+    final quiz = await QuizService.getQuiz(courseQuizId!);
+    if (!mounted) return;
+    final results = quiz == null ? <QuizModel>[] : await QuizService.getMyResults();
+    if (!mounted) return;
+    final matches = results.where((r) => r.quiz?.id == courseQuizId).toList();
+    final passed = matches.where((r) => r.status == 'passed').toList();
+    final result = passed.isNotEmpty ? passed.first : (matches.isEmpty ? null : matches.first);
+    setState(() {
+      quizData = quiz;
+      quizAllData = result;
+      status = result?.status ?? 'not_participated';
+      userGrade = result?.usergrade;
+      beforTabName = result == null ? 'NotParticipated' : 'MyResults';
+      courseLoading = false;
+    });
+  }
+
   @override
   void dispose() {
     _controllerCenter.dispose();
@@ -93,7 +122,7 @@ class _QuizInfoPageState extends State<QuizInfoPage> {
         appBar: appbar(title: appText.quizInfomration),
 
         body: quizData == null
-      ? const SizedBox()
+      ? Center(child: courseLoading ? const CircularProgressIndicator() : TextButton(onPressed: courseQuizId == null ? null : loadCourseQuiz, child: const Text('Unable to load quiz. Retry')))
       : Stack(
           children: [
 
@@ -532,14 +561,14 @@ class _QuizInfoPageState extends State<QuizInfoPage> {
       
     }else{
 
-      if(quizData?.authstatus != 'passed' && beforTabName == 'MyResults'){
+      if(quizData?.authcanstart == true && beforTabName == 'MyResults'){
         child = button(
           onTap: () async {
             
-            bool? res = await nextRoute(QuizPage.pageName, arguments: [Quiz.fromJson(quizData!.toJson())] );
+            bool? res = await nextRoute(QuizPage.pageName, arguments: [quizData!] );
 
             if(res != null && res){
-              backRoute();
+              if (courseQuizId != null) { await loadCourseQuiz(); } else { backRoute(); }
             }
 
           }, 
@@ -555,10 +584,10 @@ class _QuizInfoPageState extends State<QuizInfoPage> {
         child = beforTabName == 'NotParticipated'
       ? button(
           onTap: () async {
-            bool? res = await nextRoute(QuizPage.pageName, arguments: [Quiz.fromJson(quizData!.toJson())] );
+            bool? res = await nextRoute(QuizPage.pageName, arguments: [quizData!] );
 
             if(res != null && res){
-              backRoute();
+              if (courseQuizId != null) { await loadCourseQuiz(); } else { backRoute(); }
             }
           }, 
           width: getSize().width, 
@@ -570,7 +599,7 @@ class _QuizInfoPageState extends State<QuizInfoPage> {
       : Row(
           children: [
 
-            if(status != 'waiting')...{
+            if(status == 'passed' || (status == 'failed' && quizData?.authcanstart == true))...{
 
               Expanded(
                 child: button(
@@ -580,14 +609,14 @@ class _QuizInfoPageState extends State<QuizInfoPage> {
                       nextRoute(
                         QuizPage.pageName, 
                         arguments: [
-                          Quiz.fromJson(quizData!.toJson()) , 
+                          quizData! , 
                           true,
                           beforTabName
                         ]
                       );
 
                     }else{
-                      bool? res = await nextRoute(QuizPage.pageName, arguments: [Quiz.fromJson(quizData!.toJson())] );
+                      bool? res = await nextRoute(QuizPage.pageName, arguments: [quizData!] );
 
                       if(res != null && res){
                         backRoute();

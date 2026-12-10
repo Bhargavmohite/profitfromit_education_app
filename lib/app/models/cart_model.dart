@@ -1,6 +1,15 @@
 import 'package:webinar/app/models/profile_model.dart';
 import 'package:webinar/app/models/user_model.dart';
 
+num? _cartNumber(dynamic value) {
+  if (value == null) return null;
+  final number = value is num ? value : num.tryParse(value.toString());
+  if (number == null || !number.isFinite) {
+    throw const FormatException('Invalid cart amount');
+  }
+  return number;
+}
+
 class CartModel {
   List<Items>? items;
   Amounts? amounts;
@@ -16,7 +25,7 @@ class CartModel {
         items!.add(Items.fromJson(v));
       });
     }
-    totalCashbackAmount = json['totalCashbackAmount'];
+    totalCashbackAmount = _cartNumber(json['totalCashbackAmount']);
     amounts = json['amounts'] != null ? Amounts.fromJson(json['amounts']) : null;
     userGroup = json['user_group'] != null ? UserGroup.fromJson(json['user_group']) : null;
   }
@@ -42,8 +51,8 @@ class Items {
   String? rate;
   String? day;
   String? timezone;
-  int? price;
-  int? discount;
+  num? price;
+  num? discount;
   int? quantity;
   Time? time;
   Time? timeUser;
@@ -60,7 +69,7 @@ class Items {
       this.quantity});
 
   Items.fromJson(Map<String, dynamic> json) {
-    id = json['id'];
+    id = _cartNumber(json['id'])?.toInt();
     type = json['type'];
     image = json['image'];
     title = json['title'];
@@ -68,9 +77,9 @@ class Items {
     timezone = json['timezone'];
     teacherName = json['teacher_name'];
     rate = json['rate']?.toString();
-    price = double.parse(json['price']?.toString() ?? '0').toInt();
-    discount = json['discountPrice'];
-    quantity = json['quantity'];
+    price = _cartNumber(json['price']);
+    discount = _cartNumber(json['discountPrice']);
+    quantity = _cartNumber(json['quantity'])?.toInt();
     time = json['time'] != null ? Time.fromJson(json['time']) : null;
     timeUser = json['time_user'] != null ? Time.fromJson(json['time_user']) : null;
   }
@@ -114,15 +123,16 @@ class Amounts {
       this.taxIsDifferent});
 
   Amounts.fromJson(Map<String, dynamic> json) {
-    subTotal = json['sub_total'];
-    totalDiscount = json['total_discount'];
-    tax = json['tax'];
-    taxPrice = json['tax_price'];
-    commission = json['commission'];
-    commissionPrice = json['commission_price'];
-    total = json['total']?.toInt();
-    productDeliveryFee = json['product_delivery_fee'];
-    taxIsDifferent = json['tax_is_different'];
+    subTotal = _cartNumber(json['sub_total']);
+    totalDiscount = _cartNumber(json['total_discount']);
+    tax = _cartNumber(json['tax']);
+    taxPrice = _cartNumber(json['tax_price']);
+    commission = _cartNumber(json['commission']);
+    commissionPrice = _cartNumber(json['commission_price']);
+    total = _cartNumber(json['total']);
+    productDeliveryFee = _cartNumber(json['product_delivery_fee']);
+    taxIsDifferent = json['tax_is_different'] == true ||
+        json['tax_is_different'] == 1 || json['tax_is_different'] == '1';
   }
 
   Map<String, dynamic> toJson() {

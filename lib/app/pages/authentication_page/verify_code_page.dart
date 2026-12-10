@@ -190,7 +190,8 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
       await AppData.saveAccessToken('');
       await AppData.saveName('');
       if (!mounted) return;
-      nextRoute(LoginPage.pageName, isClearBackRoutes: true);
+      nextRoute(LoginPage.pageName,
+          isClearBackRoutes: true, arguments: _data['course_return']);
     } catch (error) {
       _message('Could not finish registration. Please try again.');
     } finally {

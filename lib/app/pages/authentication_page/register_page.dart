@@ -1,3 +1,4 @@
+import 'package:webinar/app/pages/authentication_page/course_auth_return.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -7,7 +8,6 @@ import 'package:webinar/app/models/register_config_model.dart';
 import 'package:webinar/app/pages/authentication_page/login_page.dart';
 import 'package:webinar/app/pages/authentication_page/verify_code_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_content_page/web_view_page.dart';
-import 'package:webinar/app/pages/main_page/main_page.dart';
 import 'package:webinar/app/providers/page_provider.dart';
 import 'package:webinar/app/services/authentication_service/authentication_service.dart';
 import 'package:webinar/app/services/guest_service/guest_service.dart';
@@ -160,6 +160,7 @@ class _RegisterPageState extends State<RegisterPage> {
         // step and returns the ID required to verify the code.
         await nextRoute(VerifyCodePage.pageName, arguments: {
           'user_id': userId,
+          'course_return': courseAuthReturn(context),
           'register_method': method,
           'email': email,
           'countryCode': _country.dialCode ?? '+91',
@@ -177,6 +178,7 @@ class _RegisterPageState extends State<RegisterPage> {
         }
         await nextRoute(VerifyCodePage.pageName, arguments: {
           'user_id': userId,
+          'course_return': courseAuthReturn(context),
           'otp_verified': true,
           'email': email,
         });
@@ -228,7 +230,7 @@ class _RegisterPageState extends State<RegisterPage> {
       }
       if (!mounted) return;
       locator<PageProvider>().setPage(PageNames.home);
-      await nextRoute(MainPage.pageName, isClearBackRoutes: true);
+      openAfterCourseAuth(context);
     } on GoogleSignInException catch (_) {
       _message('Google sign-in was cancelled or could not be completed.');
     } catch (error) {
@@ -570,7 +572,8 @@ class _RegisterPageState extends State<RegisterPage> {
                             TextStyle(fontSize: 13.5, color: AuthDesign.muted)),
                     TextButton(
                       onPressed: () => nextRoute(LoginPage.pageName,
-                          isClearBackRoutes: true),
+                          isClearBackRoutes: true,
+                          arguments: courseAuthReturn(context)),
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         minimumSize: const Size(0, 34),
@@ -593,4 +596,3 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 }
-  

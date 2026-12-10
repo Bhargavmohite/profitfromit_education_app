@@ -245,7 +245,7 @@ class UserProfileWidget{
 
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: TabletDetector.isTablet() ? 3 : 2,
-        mainAxisExtent: 190,
+        mainAxisExtent: 215,
         crossAxisSpacing: 16,
         mainAxisSpacing: 16,
       ),
@@ -256,7 +256,7 @@ class UserProfileWidget{
           width: getSize().width / 2,
           
           endCardPadding: 0.0,
-          height: 200.0
+          height: 215.0
         );
       }),
     );

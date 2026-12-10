@@ -130,12 +130,12 @@ class _WhatsNewPageState extends State<WhatsNewPage> {
         if (release.reels.length > 1) Positioned(
           right: 18,
           bottom: MediaQuery.of(context).padding.bottom + 4,
-          child: Column(
+          child: const Column(
             children: [
-              const Icon(Icons.swipe_up_rounded,
+              Icon(Icons.swipe_up_rounded,
                   color: Colors.white70, size: 25),
-              const SizedBox(height: 4),
-              const Text('SWIPE',
+              SizedBox(height: 4),
+              Text('SWIPE',
                   style: TextStyle(
                       color: Colors.white70,
                       fontSize: 9,
@@ -585,8 +585,9 @@ class _FeatureLibrary extends StatelessWidget {
                                                                   card: card)));
                                                   if (action != null &&
                                                       action.isNotEmpty &&
-                                                      context.mounted)
+                                                      context.mounted) {
                                                     close(action);
+                                                  }
                                                 }),
                                           if (card.hasAction)
                                             SizedBox(
@@ -667,18 +668,21 @@ class _AnnouncementVideoState extends State<_AnnouncementVideo>
 
   @override
   Widget build(BuildContext context) {
-    if (isVimeo)
+    if (isVimeo) {
       return VimeoVideoPlayerWidget(widget.url,
           fillParent: widget.fillParent,
           aspectRatio: widget.aspectRatio,
           showControls: widget.showControls);
+    }
     final p = player;
-    if (failed)
+    if (failed) {
       return const Center(
           child:
               Text('Video unavailable', style: TextStyle(color: Colors.white)));
-    if (p == null || !p.value.isInitialized)
+    }
+    if (p == null || !p.value.isInitialized) {
       return const Center(child: CircularProgressIndicator());
+    }
     return GestureDetector(
         onTap: () {
           setState(() {

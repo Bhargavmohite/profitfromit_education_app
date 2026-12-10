@@ -299,7 +299,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             onTapViewAll: onViewAll,
           ),
           SizedBox(
-            height: 232,
+            height: 242,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
@@ -310,7 +310,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   padding: const EdgeInsetsDirectional.only(end: 12),
                   child: Container(
                     width: 178,
-                    height: 220,
+                    height: 230,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: Colors.white,

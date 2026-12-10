@@ -22,7 +22,7 @@ class QuizzesWidget{
       },
       child: Container(
         width: getSize().width,
-        height: 100,
+        height: 128,
         padding: padding(horizontal: 8,vertical: 8),
         margin: const EdgeInsets.only(bottom: 16),
         
@@ -70,6 +70,8 @@ class QuizzesWidget{
             
                   Text(
                     data.title ?? '',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: style14Bold(),
                   ),
 
@@ -79,6 +81,7 @@ class QuizzesWidget{
                     data.webinar?.title ?? '',
                     style: style10Regular().copyWith(color: greyA5),
                     maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
 
                   const Spacer(flex: 3),

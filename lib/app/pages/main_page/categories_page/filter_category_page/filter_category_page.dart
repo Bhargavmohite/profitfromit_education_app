@@ -28,17 +28,15 @@ class FilterCategoryPage extends StatefulWidget {
 }
 
 class _FilterCategoryPageState extends State<FilterCategoryPage> {
-
   bool isLoading = false;
-  bool isGrid=true;
-
+  bool isGrid = true;
 
   CategoryModel? category;
 
   List<CourseModel> data = [];
   List<CourseModel> featuredListData = [];
   List<FilterModel> filters = [];
-  
+
   ScrollController scrollController = ScrollController();
 
   PageController sliderPageController = PageController();
@@ -46,19 +44,17 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
 
   String token = "";
 
-
   @override
   void initState() {
     super.initState();
     getToken();
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-
       // if(ModalRoute.of(context)!.settings.arguments != null){
-        category = (ModalRoute.of(context)!.settings.arguments as CategoryModel?);
+      category = (ModalRoute.of(context)!.settings.arguments as CategoryModel?);
 
-        getData();
-        getFilters();
-        getFeatured();
+      getData();
+      getFilters();
+      getFeatured();
       // }
     });
 
@@ -66,15 +62,12 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
       var min = scrollController.position.pixels;
       var max = scrollController.position.maxScrollExtent;
 
-      if((max - min) < 300){
-        if(!isLoading){
+      if ((max - min) < 300) {
+        if (!isLoading) {
           getData();
         }
       }
-
     });
-
-    
   }
 
   getToken() async {
@@ -90,28 +83,26 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
     setState(() {
       isLoading = true;
     });
-    
 
     data += await CourseService.getAll(
-      offset: data.length, 
-      cat: category?.id?.toString(),
-      filterOption: locator<FilterCourseProvider>().filterSelected,
-      upcoming: locator<FilterCourseProvider>().upcoming,
-      free: locator<FilterCourseProvider>().free,
-      discount: locator<FilterCourseProvider>().discount,
-      downloadable: locator<FilterCourseProvider>().downloadable,
-      sort: locator<FilterCourseProvider>().sort,
-      bundle: locator<FilterCourseProvider>().bundleCourse,
-      reward: locator<FilterCourseProvider>().rewardCourse
-    );
-    
+        offset: data.length,
+        cat: category?.id?.toString(),
+        filterOption: locator<FilterCourseProvider>().filterSelected,
+        upcoming: locator<FilterCourseProvider>().upcoming,
+        free: locator<FilterCourseProvider>().free,
+        discount: locator<FilterCourseProvider>().discount,
+        downloadable: locator<FilterCourseProvider>().downloadable,
+        sort: locator<FilterCourseProvider>().sort,
+        bundle: locator<FilterCourseProvider>().bundleCourse,
+        reward: locator<FilterCourseProvider>().rewardCourse);
+
     setState(() {
       isLoading = false;
     });
   }
 
   getFilters() async {
-    if(category != null){
+    if (category != null) {
       filters = await CategoriesService.getFilters(category!.id!);
 
       locator<FilterCourseProvider>().filters = filters;
@@ -120,8 +111,8 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
     }
   }
 
-  getFeatured(){
-    if(category != null){
+  getFeatured() {
+    if (category != null) {
       CourseService.featuredCourse(cat: category!.id!.toString()).then((value) {
         setState(() {
           featuredListData = value;
@@ -132,250 +123,237 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
 
   @override
   Widget build(BuildContext context) {
-        
     return directionality(
-      child: Scaffold(
-
-        appBar: appbar(
+        child: Scaffold(
+      appBar: appbar(
           title: category?.title ?? appText.courses,
           leftIcon: AppAssets.backSvg,
-          onTapLeftIcon: (){
+          onTapLeftIcon: () {
             backRoute();
           },
-          isBasket: true
-        ),
+          isBasket: true),
+      body: Column(
+        children: [
+          space(20),
 
-        body: Column(
-          children: [
-        
-            space(20),
-        
-            // filters
-            Padding(
-              padding: padding(),
-              child: Row(
-                children: [
-                    
-                  // options
-                  Expanded(
-                    child: button(
+          // filters
+          Padding(
+            padding: padding(),
+            child: Row(
+              children: [
+                // options
+                Expanded(
+                  child: button(
                       onTap: () async {
-                        
-                        var res = await baseBottomSheet(
-                          child: const OptionsFilter()
-                        );
+                        var res =
+                            await baseBottomSheet(child: const OptionsFilter());
 
-                        if(res != null && res){
+                        if (res != null && res) {
                           data.clear();
                           getData();
                         }
-
-                      }, 
-                      width: getSize().width, 
-                      height: 48, 
-                      text: appText.options, 
-                      bgColor: Colors.transparent, 
+                      },
+                      width: getSize().width,
+                      height: 48,
+                      text: appText.options,
+                      bgColor: Colors.transparent,
                       textColor: green77(),
                       borderColor: green77(),
                       iconPath: AppAssets.optionSvg,
-                      raduis: 15
-                    ),
-                  ),
-                    
-                  space(0,width: 18),
+                      raduis: 15),
+                ),
 
-                  // filters
-                  Expanded(
-                    child: button(
+                space(0, width: 18),
+
+                // filters
+                Expanded(
+                  child: button(
                       onTap: () async {
-
-                        if(filters.isNotEmpty){
+                        if (filters.isNotEmpty) {
                           var res = await baseBottomSheet(
-                            child: const DynamicllyFilter()
-                          );
+                              child: const DynamicllyFilter());
 
-                          if(res != null && res){
+                          if (res != null && res) {
                             data.clear();
                             getData();
                           }
                         }
-
-                      }, 
-                      width: getSize().width, 
-                      height: 48, 
-                      text: appText.filters, 
-                      bgColor: Colors.transparent, 
-                      textColor: filters.isEmpty ? green77().withValues(alpha: .35) : green77(),
-                      borderColor: filters.isEmpty ? green77().withValues(alpha: .35) : green77(),
-                      iconColor: filters.isEmpty ? green77().withValues(alpha: .35) : green77(),
+                      },
+                      width: getSize().width,
+                      height: 48,
+                      text: appText.filters,
+                      bgColor: Colors.transparent,
+                      textColor: filters.isEmpty
+                          ? green77().withValues(alpha: .35)
+                          : green77(),
+                      borderColor: filters.isEmpty
+                          ? green77().withValues(alpha: .35)
+                          : green77(),
+                      iconColor: filters.isEmpty
+                          ? green77().withValues(alpha: .35)
+                          : green77(),
                       iconPath: AppAssets.filterSvg,
-                      raduis: 15
-                    ),
-                  ),
-            
-                  space(0,width: 18),
-            
-                  button(
-                    onTap: (){
+                      raduis: 15),
+                ),
+
+                space(0, width: 18),
+
+                button(
+                    onTap: () {
                       setState(() {
                         isGrid = !isGrid;
                       });
-                    }, 
-                    width: 48, 
-                    height: 48, 
-                    text: '', 
-                    bgColor: Colors.transparent, 
+                    },
+                    width: 48,
+                    height: 48,
+                    text: '',
+                    bgColor: Colors.transparent,
                     textColor: Colors.white,
                     borderColor: green77(),
                     iconPath: isGrid ? AppAssets.gridSvg : AppAssets.listSvg,
-                    raduis: 15
-                  )
-            
-                ],
-              ),
+                    raduis: 15)
+              ],
             ),
-    
-            space(8),
+          ),
 
-            // List 
-            
-            Expanded(
+          space(8),
+
+          // List
+
+          Expanded(
               child: data.isEmpty && featuredListData.isEmpty && !isLoading
-                ? emptyState(AppAssets.filterEmptyStateSvg, appText.dataNotFound, appText.dataNotFoundDesc)
-                : SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    controller: scrollController,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        
-                        if(featuredListData.isNotEmpty)...{
-                          
-                          // Featured Classes
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              HomeWidget.titleAndMore(appText.featuredClasses, isViewAll: false),
+                  ? emptyState(AppAssets.filterEmptyStateSvg,
+                      appText.dataNotFound, appText.dataNotFoundDesc)
+                  : SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      controller: scrollController,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (featuredListData.isNotEmpty) ...{
+                            // Featured Classes
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                HomeWidget.titleAndMore(appText.featuredClasses,
+                                    isViewAll: false),
 
-                              SizedBox(
-                                width: getSize().width,
-                                height: 215,
-                                child: PageView(
-                                  controller: sliderPageController,
-                                  onPageChanged: (value) async {
-                                    
-                                    await Future.delayed(const Duration(milliseconds: 500));
-                                    
-                                    setState(() {
-                                      currentSliderIndex = value;
-                                    });
-                                  },
-                                  physics: const BouncingScrollPhysics(),
-                                  children: List.generate(featuredListData.length, (index) {
-                                    return courseSliderItem(
-                                      featuredListData[index]
-                                    );
-                                  }),
+                                SizedBox(
+                                  width: getSize().width,
+                                  height: 215,
+                                  child: PageView(
+                                    controller: sliderPageController,
+                                    onPageChanged: (value) async {
+                                      await Future.delayed(
+                                          const Duration(milliseconds: 500));
+
+                                      setState(() {
+                                        currentSliderIndex = value;
+                                      });
+                                    },
+                                    physics: const BouncingScrollPhysics(),
+                                    children: List.generate(
+                                        featuredListData.length, (index) {
+                                      return courseSliderItem(
+                                          featuredListData[index]);
+                                    }),
+                                  ),
                                 ),
-                              ),
-                              
-                              space(18),
 
-                              // indecator
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  ...List.generate(featuredListData.length, (index) {
-                                    return AnimatedContainer(
-                                      duration: const Duration(milliseconds: 200),
-                                      width: currentSliderIndex == index ? 16 : 7,
-                                      height: 7,
-                                      margin: padding(horizontal: 2),
-                                      decoration: BoxDecoration(
-                                        color: green77(),
-                                        borderRadius: borderRadius()
-                                      ),
-                                    );
+                                space(18),
 
-                                  }),
-                                ],
-                              ),
+                                // indecator
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    ...List.generate(featuredListData.length,
+                                        (index) {
+                                      return AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 200),
+                                        width: currentSliderIndex == index
+                                            ? 16
+                                            : 7,
+                                        height: 7,
+                                        margin: padding(horizontal: 2),
+                                        decoration: BoxDecoration(
+                                            color: green77(),
+                                            borderRadius: borderRadius()),
+                                      );
+                                    }),
+                                  ],
+                                ),
 
-                              space(14),
-                            ],
-                          ),
-
-                        },
-
-                        space(14),
-                        
-                        
-                        // list data
-                        SizedBox(
-                          width: getSize().width,
-                          child: isGrid
-                        ? GridView(
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.only(
-                              left: 20,
-                              right: 20,
-                              bottom: 40
+                                space(14),
+                              ],
                             ),
-                            physics: const NeverScrollableScrollPhysics(),
+                          },
 
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: TabletDetector.isTablet() ? 3 : 2,
-                              mainAxisExtent: 190,
-                              crossAxisSpacing: 16,
-                              mainAxisSpacing: 16
-                            ),
-                            
-                            children: List.generate((isLoading && data.isEmpty) ? 8 : data.length, (index) {
-                              return (isLoading && data.isEmpty)
-                                ? courseItemShimmer()
-                                : courseItem(
-                                    data[index],
-                                    width: getSize().width / 2,
-                                    
-                                    endCardPadding: 0.0,
-                                    height: 200.0,
-                                    isShowReward: locator<FilterCourseProvider>().rewardCourse
-                                  );
-                            }),
-                          )
+                          space(14),
 
-                        : ListView(
-                            shrinkWrap: true,
-                            padding: padding(),
-                            physics: const NeverScrollableScrollPhysics(),
-                            children: List.generate((isLoading && data.isEmpty) ? 8 : data.length, (index) {
-
-                              return (isLoading && data.isEmpty)
-                                ? courseItemVerticallyShimmer() 
-                                : courseItemVertically(
-                                    data[index],
-                                    isShowReward: locator<FilterCourseProvider>().rewardCourse,
-                                isFree: locator<FilterCourseProvider>().free,
-                                token: token
-                                  );
-
-                            }),
+                          // list data
+                          SizedBox(
+                            width: getSize().width,
+                            child: isGrid
+                                ? GridView(
+                                    shrinkWrap: true,
+                                    padding: const EdgeInsets.only(
+                                        left: 20, right: 20, bottom: 40),
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    gridDelegate:
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                            crossAxisCount:
+                                                TabletDetector.isTablet()
+                                                    ? 3
+                                                    : 2,
+                                            mainAxisExtent: 215,
+                                            crossAxisSpacing: 16,
+                                            mainAxisSpacing: 16),
+                                    children: List.generate(
+                                        (isLoading && data.isEmpty)
+                                            ? 8
+                                            : data.length, (index) {
+                                      return (isLoading && data.isEmpty)
+                                          ? courseItemShimmer()
+                                          : courseItem(data[index],
+                                              width: getSize().width / 2,
+                                              endCardPadding: 0.0,
+                                              height: 215.0,
+                                              isShowReward: locator<
+                                                      FilterCourseProvider>()
+                                                  .rewardCourse);
+                                    }),
+                                  )
+                                : ListView(
+                                    shrinkWrap: true,
+                                    padding: padding(),
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
+                                    children: List.generate(
+                                        (isLoading && data.isEmpty)
+                                            ? 8
+                                            : data.length, (index) {
+                                      return (isLoading && data.isEmpty)
+                                          ? courseItemVerticallyShimmer()
+                                          : courseItemVertically(data[index],
+                                              isShowReward: locator<
+                                                      FilterCourseProvider>()
+                                                  .rewardCourse,
+                                              isFree: locator<
+                                                      FilterCourseProvider>()
+                                                  .free,
+                                              token: token);
+                                    }),
+                                  ),
                           ),
-
-                        ),
-
-                      ],
-                    ),
-                  )
-            )
-        
-          ],
-        ),
-
-      )
-    );
+                        ],
+                      ),
+                    ))
+        ],
+      ),
+    ));
   }
-
 
   @override
   void dispose() {
@@ -383,5 +361,3 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
     super.dispose();
   }
 }
-
-

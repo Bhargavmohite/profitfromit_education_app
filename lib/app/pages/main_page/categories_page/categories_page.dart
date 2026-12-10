@@ -121,7 +121,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
       width: getSize().width,
-      margin: EdgeInsets.fromLTRB(
+      margin: const EdgeInsets.fromLTRB(
         16,
         0,
         16,

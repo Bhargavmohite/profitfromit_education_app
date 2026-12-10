@@ -100,7 +100,8 @@ class _QuizPageState extends State<QuizPage> {
     
     Map? res = await QuizService.startQuiz(quizId!);
 
-    if(res != null){
+    if (!mounted) return;
+    if(res != null && (res['quiz'] as Quiz).questions?.isNotEmpty == true){
       quizData = res['quiz'];
       quizResultId = res['quiz_result_id'];
       
@@ -325,7 +326,7 @@ class _QuizPageState extends State<QuizPage> {
                     child: isLoadingGetQuizData
                   ? loading()
                   : !isStartQuiz
-                ? const SizedBox()
+                ? Center(child: TextButton(onPressed: isReview ? getQuizForReview : getData, child: const Text('Unable to load quiz. Retry')))
                 : SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
                     padding: padding(),
@@ -627,14 +628,24 @@ class _QuizPageState extends State<QuizPage> {
                                 isLoadingSendingResult = true;
                               });
 
-                              bool res = await QuizService.storeResult(quizData!.id!, quizResultId!, quizData!.questions!);
+                              final res = await QuizService.storeResult(quizData!.id!, quizResultId!, quizData!.questions!);
 
                               setState(() {
                                 isLoadingSendingResult = false;
                               });
 
-                              if(res){
-                                backRoute(arguments: true);
+                              if (!mounted) return;
+                              if(res != null){
+                                final total = res.quiz?.totalmark ?? 0;
+                                final score = res.usergrade ?? 0;
+                                await showDialog<void>(context: context, builder: (context) => AlertDialog(
+                                  title: const Text('Quiz Result'),
+                                  content: Text('Score: $score / $total\nStatus: ${res.status == 'waiting' ? 'Awaiting manual grading' : res.status}'),
+                                  actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
+                                ));
+                                if (mounted) backRoute(arguments: true);
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to confirm submission. Please retry.')));
                               }
                             }
                           }, 

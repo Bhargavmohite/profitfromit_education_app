@@ -71,33 +71,7 @@ class _QuizzesPageState extends State<QuizzesPage> with TickerProviderStateMixin
     super.initState();
     tabController = TabController(length: locator<UserProvider>().profile?.roleName != 'user' ? 4 : 2, vsync: this);
     getData();
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      content = (ModalRoute.of(context)!.settings.arguments as List)[0];
-      courseId = (ModalRoute.of(context)!.settings.arguments as List)[1];
-      try {
-        previousContentLink = (ModalRoute.of(context)!.settings.arguments as List)[2];
-      } catch (_) {}
-      contentListIndex = (ModalRoute.of(context)!.settings.arguments as List)[3];
-      try {
-        contentList = (ModalRoute.of(context)!.settings.arguments as List)[4];
-      } catch(_) {
-        debugPrint("$tag error in getting list of all content data ========> ");
-      }
-      debugPrint("$tag content ========> ${content?.toJson()}");
-      debugPrint("$tag previousContentLink ========> $previousContentLink");
 
-      Future.wait([getData2(), getPreviousData(), getNote()]).then((value) {
-        if (previousContentData != null) {
-          if (singleContentData?.checkPreviousParts == 1 && (!(previousContentData?.authHasRead ?? true) || !(previousContentData?.passed ?? true) || (previousContentData?.assignmentStatus != 'passed'))) {
-            isDripContent = true;
-          }
-        }
-        if(!mounted) return;
-        setState(() {
-          isLoading = false;
-        });
-      });
-    });
   }
 
   getData() async {
@@ -106,7 +80,7 @@ class _QuizzesPageState extends State<QuizzesPage> with TickerProviderStateMixin
     isLoadingNotParticipated = true;
 
     QuizService.getMyResults().then((value) {
-      myResults = value;
+      myResults = value.where((r) => r.quiz != null).toList();
       isLoadingMyResults = false;
       if(!mounted) return;
       setState(() {});
@@ -196,7 +170,7 @@ class _QuizzesPageState extends State<QuizzesPage> with TickerProviderStateMixin
                           return QuizzesWidget.item(
                             myResults[index].quiz!, 
                             () async {
-                              await nextRoute(QuizInfoPage.pageName, arguments: [myResults[index].quiz!, myResults[index].status, myResults[index].usergrade, 'MyResults']);
+                              await nextRoute(QuizInfoPage.pageName, arguments: [myResults[index], myResults[index].status, myResults[index].usergrade, 'MyResults']);
 
                               getData();
                             },

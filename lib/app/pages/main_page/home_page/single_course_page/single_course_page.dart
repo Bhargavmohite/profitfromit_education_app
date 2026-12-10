@@ -1,3 +1,4 @@
+import 'package:webinar/app/services/user_service/quiz_service.dart';
 // ignore_for_file: unnecessary_null_comparison
 
 import 'dart:async';
@@ -15,7 +16,6 @@ import 'package:webinar/app/pages/main_page/home_page/quizzes_page/quizzes_page.
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/learning_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/subscription_page/subscription_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_content_page/single_content_page.dart';
-import 'package:webinar/app/providers/user_provider.dart';
 import 'package:webinar/app/services/guest_service/course_service.dart';
 import 'package:webinar/app/services/user_service/cart_service.dart';
 import 'package:webinar/app/services/user_service/purchase_service.dart';
@@ -25,7 +25,6 @@ import 'package:webinar/app/widgets/main_widget/home_widget/single_course_widget
 import 'package:webinar/app/widgets/main_widget/home_widget/single_course_widget/special_offer_widget.dart';
 import 'package:webinar/common/common.dart';
 import 'package:webinar/common/components.dart';
-import 'package:webinar/common/data/api_public_data.dart';
 import 'package:webinar/common/data/app_data.dart';
 import 'package:webinar/common/deeplink/deep_link_content_result.dart';
 import 'package:webinar/common/enums/error_enum.dart';
@@ -34,7 +33,6 @@ import 'package:webinar/common/utils/constants.dart';
 import 'package:webinar/config/assets.dart';
 import 'package:webinar/config/colors.dart';
 import 'package:webinar/config/styles.dart';
-import 'package:webinar/locator.dart';
 import 'package:webinar/main.dart';
 
 import '../../../../../common/utils/currency_utils.dart';
@@ -74,7 +72,7 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
   late TabController tabController;
   int currentTab = 0;
 
-  bool showInformationButton = false;
+  bool showInformationButton = true;
   bool showContentButton = false;
   bool canSubmitComment = false;
   bool canSubmitReview = false;
@@ -186,7 +184,6 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
           ? courseData?.type == 'bundle'
           : (ModalRoute.of(context)!.settings.arguments as List)[1];
     } catch (_) {
-    } finally {
       isBundleCourse = false;
     }
     try {
@@ -209,17 +206,16 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
 
     debugPrint("course id ===============> $id");
     debugPrint("lesson id ===============> $lessonId");
-    debugPrint("courseData ===============> ${courseData?.toJson()}");
 
     if (courseData != null && isBundleCourse) {
-      getBundleCourses();
+      await getBundleCourses();
     }
 
-    if (!isBundleCourse) {
-      getContent();
+    if (courseData != null && !isBundleCourse) {
+      await getContent();
     }
 
-    if (commentId != null) {
+    if (courseData != null && commentId != null) {
       showComment();
     }
 
@@ -239,7 +235,7 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
     contentData = await CourseService.getContent(courseData!.id!);
 
     if (lessonId != null && contentData != null) {
-      if (courseData!.authHasBought == true) {
+      if (courseData!.authHasBought == true && courseData!.can?.view == true) {
         final result = findLessonById(
             contents: contentData, lessonId: int.parse(lessonId.toString()));
         if (result != null) {
@@ -248,7 +244,7 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
             if (item.type == 'assignment') {
               nextRoute(AssignmentsPage.pageName);
             } else if (item.type == 'quiz') {
-              nextRoute(QuizzesPage.pageName);
+              QuizService.openCourseQuiz(item.id);
             } else {
               nextRoute(
                 SingleContentPage.pageName,
@@ -310,279 +306,227 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
         body: isLoading
             ? loading()
             : courseData == null
-                ? const SizedBox()
+                ? Center(
+                    child: TextButton(
+                        onPressed: () => getData(),
+                        child: const Text("Unable to load course. Retry")))
                 : Stack(
                     children: [
                       Positioned.fill(
-                        child: (token.isEmpty &&
-                                (PublicData.apiConfigData?[
-                                            'webinar_private_content_status'] ??
-                                        '0') ==
-                                    '1')
-                            ? SingleCourseWidget.privateContent()
-                            : (token.isNotEmpty &&
-                                    (PublicData.apiConfigData?[
-                                                'sequence_content_status'] ??
-                                            '0') ==
-                                        '1' &&
-                                    locator<UserProvider>()
-                                            .profile
-                                            ?.accessContent ==
-                                        0)
-                                ? SingleCourseWidget.pendingVerification()
-                                : NestedScrollView(
-                                    controller: scrollController,
-                                    physics: const BouncingScrollPhysics(),
-                                    floatHeaderSlivers: false,
-                                    headerSliverBuilder:
-                                        (context, innerBoxIsScrolled) {
-                                      return [
-                                        // course video + title + teacher info
-                                        SliverToBoxAdapter(
-                                          child: Padding(
-                                            padding: padding(),
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
+                        child: isPrivate && courseData?.can?.view != true
+                            ? SingleCourseWidget.pendingVerification()
+                            : NestedScrollView(
+                                controller: scrollController,
+                                physics: const BouncingScrollPhysics(),
+                                floatHeaderSlivers: false,
+                                headerSliverBuilder:
+                                    (context, innerBoxIsScrolled) {
+                                  return [
+                                    // course video + title + teacher info
+                                    SliverToBoxAdapter(
+                                      child: Padding(
+                                        padding: padding(),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            if (courseData
+                                                    ?.activeSpecialOffer !=
+                                                null) ...{
+                                              SpecialOfferWidget(
+                                                  courseData?.activeSpecialOffer
+                                                          ?.toDate ??
+                                                      0,
+                                                  courseData?.activeSpecialOffer
+                                                          ?.percent
+                                                          ?.toString() ??
+                                                      '0'),
+                                            },
+
+                                            space(14),
+
+                                            // title
+                                            Text(
+                                              courseData?.title ?? '',
+                                              style: style16Bold(),
+                                            ),
+
+                                            space(8),
+
+                                            // rate
+                                            Row(
                                               children: [
-                                                if (courseData
-                                                        ?.activeSpecialOffer !=
-                                                    null) ...{
-                                                  SpecialOfferWidget(
-                                                      courseData
-                                                              ?.activeSpecialOffer
-                                                              ?.toDate ??
-                                                          0,
-                                                      courseData
-                                                              ?.activeSpecialOffer
-                                                              ?.percent
-                                                              ?.toString() ??
-                                                          '0'),
-                                                },
-
-                                                space(14),
-
-                                                // title
-                                                Text(
-                                                  courseData?.title ?? '',
-                                                  style: style16Bold(),
-                                                ),
-
-                                                space(8),
-
-                                                // rate
-                                                Row(
-                                                  children: [
-                                                    ratingBar(courseData?.rate
+                                                ratingBar(courseData?.rate
+                                                        ?.toString() ??
+                                                    '0'),
+                                                space(0, width: 4),
+                                                Container(
+                                                  padding: padding(
+                                                      horizontal: 6,
+                                                      vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                      color: greyE7,
+                                                      borderRadius:
+                                                          borderRadius()),
+                                                  child: Text(
+                                                    courseData?.reviewsCount
                                                             ?.toString() ??
-                                                        '0'),
-                                                    space(0, width: 4),
-                                                    Container(
-                                                      padding: padding(
-                                                          horizontal: 6,
-                                                          vertical: 3),
-                                                      decoration: BoxDecoration(
-                                                          color: greyE7,
-                                                          borderRadius:
-                                                              borderRadius()),
-                                                      child: Text(
-                                                        courseData?.reviewsCount
-                                                                ?.toString() ??
-                                                            '',
-                                                        style: style10Regular()
-                                                            .copyWith(
-                                                                color: greyB2),
-                                                      ),
-                                                    )
-                                                  ],
-                                                ),
-
-                                                space(18),
-
-                                                if (courseData?.videoDemo !=
-                                                    null) ...{
-                                                  if (courseData
-                                                              ?.videoDemoSource ==
-                                                          'youtube' ||
-                                                      courseData
-                                                              ?.videoDemoSource ==
-                                                          'vimeo') ...{
-                                                    PodVideoPlayerDev(
-                                                        courseData?.videoDemo ??
-                                                            '',
-                                                        courseData
-                                                                ?.videoDemoSource ??
-                                                            '',
-                                                        Constants
-                                                            .singleCourseRouteObserver),
-                                                  } else ...{
-                                                    CourseVideoPlayer(
-                                                        courseData?.videoDemo ??
-                                                            '',
-                                                        courseData
-                                                                ?.imageCover ??
-                                                            '',
-                                                        Constants
-                                                            .singleCourseRouteObserver)
-                                                  }
-                                                } else ...{
-                                                  ClipRRect(
-                                                    borderRadius:
-                                                        borderRadius(),
-                                                    child: fadeInImage(
-                                                        courseData?.image ?? '',
-                                                        getSize().width,
-                                                        210),
-                                                  )
-                                                },
-
-                                                space(24),
-
-                                                // teacher profile
-                                                Row(
-                                                  mainAxisAlignment:
-                                                      MainAxisAlignment
-                                                          .spaceBetween,
-                                                  children: [
-                                                    userProfile(
-                                                        courseData!.teacher!,
-                                                        showRate: true),
-                                                    closeButton(
-                                                        AppAssets.menuCircleSvg,
-                                                        icColor: greyB2,
-                                                        onTap: () {
-                                                      SingleCourseWidget
-                                                          .showOptionsDialog(
-                                                              courseData!,
-                                                              token,
-                                                              isBundle:
-                                                                  isBundleCourse);
-                                                    }),
-                                                  ],
-                                                ),
-
-                                                if ((courseData
-                                                            ?.authHasBought ==
-                                                        false) &&
-                                                    (courseData?.cashbackRules
-                                                            .isNotEmpty ??
-                                                        false)) ...{
-                                                  space(16),
-                                                  helperBox(
-                                                      AppAssets.walletSvg,
-                                                      appText.getCashback,
-                                                      '${isBundleCourse ? appText.purchaseThisProductAndGet : appText.purchaseThisCourseAndGet}${courseData?.cashbackRules.first.amountType == 'percent' ? '%${courseData!.cashbackRules.first.amount ?? 0}' : CurrencyUtils.calculator(courseData!.cashbackRules.first.amount ?? 0)} ${appText.cashback}',
-                                                      horizontalPadding: 0),
-                                                }
+                                                        '',
+                                                    style: style10Regular()
+                                                        .copyWith(
+                                                            color: greyB2),
+                                                  ),
+                                                )
                                               ],
                                             ),
-                                          ),
+
+                                            space(18),
+
+                                            if (courseData?.videoDemo !=
+                                                null) ...{
+                                              if (courseData?.videoDemoSource ==
+                                                      'youtube' ||
+                                                  courseData?.videoDemoSource ==
+                                                      'vimeo') ...{
+                                                PodVideoPlayerDev(
+                                                    courseData?.videoDemo ?? '',
+                                                    courseData
+                                                            ?.videoDemoSource ??
+                                                        '',
+                                                    Constants
+                                                        .singleCourseRouteObserver),
+                                              } else ...{
+                                                CourseVideoPlayer(
+                                                    courseData?.videoDemo ?? '',
+                                                    courseData?.imageCover ??
+                                                        '',
+                                                    Constants
+                                                        .singleCourseRouteObserver)
+                                              }
+                                            } else ...{
+                                              ClipRRect(
+                                                borderRadius: borderRadius(),
+                                                child: fadeInImage(
+                                                    courseData?.image ?? '',
+                                                    getSize().width,
+                                                    210),
+                                              )
+                                            },
+
+                                            space(24),
+
+                                            // teacher profile
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                userProfile(
+                                                    courseData!.teacher!,
+                                                    showRate: true),
+                                                closeButton(
+                                                    AppAssets.menuCircleSvg,
+                                                    icColor: greyB2, onTap: () {
+                                                  SingleCourseWidget
+                                                      .showOptionsDialog(
+                                                          courseData!, token,
+                                                          isBundle:
+                                                              isBundleCourse);
+                                                }),
+                                              ],
+                                            ),
+
+                                            if ((courseData?.authHasBought ==
+                                                    false) &&
+                                                (courseData?.cashbackRules
+                                                        .isNotEmpty ??
+                                                    false)) ...{
+                                              space(16),
+                                              helperBox(
+                                                  AppAssets.walletSvg,
+                                                  appText.getCashback,
+                                                  '${isBundleCourse ? appText.purchaseThisProductAndGet : appText.purchaseThisCourseAndGet}${courseData?.cashbackRules.first.amountType == 'percent' ? '%${courseData!.cashbackRules.first.amount ?? 0}' : CurrencyUtils.calculator(courseData!.cashbackRules.first.amount ?? 0)} ${appText.cashback}',
+                                                  horizontalPadding: 0),
+                                            }
+                                          ],
                                         ),
+                                      ),
+                                    ),
 
-                                        // tabs
-                                        SliverAppBar(
-                                          pinned: true,
-                                          centerTitle: true,
-                                          automaticallyImplyLeading: false,
-                                          backgroundColor: Theme.of(context)
-                                              .scaffoldBackgroundColor,
-                                          shadowColor: Theme.of(context)
-                                              .scaffoldBackgroundColor
-                                              .withValues(alpha: .2),
-                                          elevation: 10,
-                                          titleSpacing: 0,
-                                          title: tabBar(
-                                              onChangeTab, tabController, [
-                                            Tab(
-                                              text: appText.information,
-                                              height: 32,
-                                            ),
-                                            Tab(
-                                              text: appText.content,
-                                              height: 32,
-                                            ),
-                                            Tab(
-                                              text: appText.reviews,
-                                              height: 32,
-                                            ),
-                                            Tab(
-                                              text: appText.comments,
-                                              height: 32,
-                                            ),
-                                          ]),
+                                    // tabs
+                                    SliverAppBar(
+                                      pinned: true,
+                                      centerTitle: true,
+                                      automaticallyImplyLeading: false,
+                                      backgroundColor: Theme.of(context)
+                                          .scaffoldBackgroundColor,
+                                      shadowColor: Theme.of(context)
+                                          .scaffoldBackgroundColor
+                                          .withValues(alpha: .2),
+                                      elevation: 10,
+                                      titleSpacing: 0,
+                                      title:
+                                          tabBar(onChangeTab, tabController, [
+                                        Tab(
+                                          text: appText.information,
+                                          height: 32,
                                         ),
-                                      ];
-                                    },
-                                    body: TabBarView(
-                                        physics: const BouncingScrollPhysics(),
-                                        controller: tabController,
-                                        children: [
-                                          // information page
-                                          SingleCourseWidget.informationPage(
-                                              courseData!, viewMore, () {
-                                            setState(() {
-                                              viewMore = !viewMore;
-                                            });
-                                          }, () => setState(() {}),
-                                              bundleCourses: bundleCourses),
+                                        Tab(
+                                          text: appText.content,
+                                          height: 32,
+                                        ),
+                                        Tab(
+                                          text: appText.reviews,
+                                          height: 32,
+                                        ),
+                                        Tab(
+                                          text: appText.comments,
+                                          height: 32,
+                                        ),
+                                      ]),
+                                    ),
+                                  ];
+                                },
+                                body: TabBarView(
+                                    physics: const BouncingScrollPhysics(),
+                                    controller: tabController,
+                                    children: [
+                                      // information page
+                                      SingleCourseWidget.informationPage(
+                                          courseData!, viewMore, () {
+                                        setState(() {
+                                          viewMore = !viewMore;
+                                        });
+                                      }, () => setState(() {}),
+                                          bundleCourses: bundleCourses),
 
-                                          // content page
-                                          SingleCourseWidget.contentPage(
-                                              courseData!, contentData,
-                                              bundleCourses: bundleCourses,
-                                              token: token),
+                                      // content page
+                                      SingleCourseWidget.contentPage(
+                                          courseData!, contentData,
+                                          bundleCourses: bundleCourses,
+                                          token: token),
 
-                                          // reviews page
-                                          SingleCourseWidget.reviewsPage(
-                                            courseData!,
-                                          ),
+                                      // reviews page
+                                      SingleCourseWidget.reviewsPage(
+                                        courseData!,
+                                      ),
 
-                                          // comments page
-                                          SingleCourseWidget.commentsPage(
-                                            courseData!,
-                                          ),
-                                        ]),
-                                  ),
+                                      // comments page
+                                      SingleCourseWidget.commentsPage(
+                                        courseData!,
+                                      ),
+                                    ]),
+                              ),
                       ),
-                      if ((token.isEmpty &&
-                          (PublicData.apiConfigData?[
-                                      'webinar_private_content_status'] ??
-                                  '0') ==
-                              '1')) ...{
-                        // login buttons
-                        AnimatedPositioned(
-                            duration: const Duration(milliseconds: 350),
-                            bottom: 0,
-                            child: Container(
-                              width: getSize().width,
-                              padding: const EdgeInsets.only(
-                                  left: 20, right: 20, top: 20, bottom: 30),
-                              decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  boxShadow: [
-                                    boxShadow(
-                                        Colors.black.withValues(alpha: .1),
-                                        blur: 15,
-                                        y: -3)
-                                  ],
-                                  borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(30))),
-                              child: button(
-                                  onTap: () async {
-                                    nextRoute(LoginPage.pageName,
-                                        isClearBackRoutes: true);
-                                  },
-                                  width: getSize().width,
-                                  height: 52,
-                                  text: appText.login,
-                                  bgColor: green77(),
-                                  textColor: Colors.white),
-                            )),
-                      } else ...{
+                      ...{
                         // information buttons
                         AnimatedPositioned(
                             duration: const Duration(milliseconds: 350),
-                            bottom: showInformationButton ? 0 : -150,
+                            bottom: (showInformationButton ||
+                                    (showContentButton &&
+                                        courseData?.authHasBought != true))
+                                ? 0
+                                : -200,
                             child: Container(
                                 width: getSize().width,
                                 padding: const EdgeInsets.only(
@@ -600,65 +544,63 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                 child: Column(
                                   children: [
                                     // price or percent
-                                    if ((courseData?.authHasBought ==
-                                        false)) ...{
+                                    if (courseData?.authHasBought != true) ...{
+                                      Row(
+                                        children: [
+                                          Text(
+                                            appText.price,
+                                            style: style14Regular()
+                                                .copyWith(color: greyA5),
+                                          ),
+                                          const Spacer(),
+                                          Text(
+                                            ((courseData?.price ?? 0) == 0)
+                                                ? appText.free
+                                                : CurrencyUtils.calculator(
+                                                    courseData!.price ?? 0),
+                                            style: style12Regular().copyWith(
+                                              color:
+                                                  (courseData!.discountPercent ??
+                                                              0) >
+                                                          0
+                                                      ? greyCF
+                                                      : green77(),
+                                              decoration: (courseData!
+                                                              .discountPercent ??
+                                                          0) >
+                                                      0
+                                                  ? TextDecoration.lineThrough
+                                                  : TextDecoration.none,
+                                              decorationColor:
+                                                  (courseData!.discountPercent ??
+                                                              0) >
+                                                          0
+                                                      ? greyCF
+                                                      : green77(),
+                                            ),
+                                          ),
+                                          if ((courseData!.discountPercent ??
+                                                  0) >
+                                              0) ...{
+                                            space(0, width: 8),
+                                            Text(
+                                              CurrencyUtils.calculator((courseData!
+                                                          .price ??
+                                                      0) -
+                                                  ((courseData!.price ?? 0) *
+                                                      (courseData!
+                                                              .discountPercent ??
+                                                          0) ~/
+                                                      100)),
+                                              style: style14Regular().copyWith(
+                                                color: green77(),
+                                              ),
+                                            ),
+                                          },
+                                        ],
+                                      ),
+                                      space(16),
                                       if (token.isNotEmpty) ...{
-                                        Row(
-                                          children: [
-                                            Text(
-                                              appText.price,
-                                              style: style14Regular()
-                                                  .copyWith(color: greyA5),
-                                            ),
-                                            const Spacer(),
-                                            Text(
-                                              ((courseData?.price ?? 0) == 0)
-                                                  ? appText.free
-                                                  : CurrencyUtils.calculator(
-                                                      courseData!.price ?? 0),
-                                              style: style12Regular().copyWith(
-                                                color:
-                                                    (courseData!.discountPercent ??
-                                                                0) >
-                                                            0
-                                                        ? greyCF
-                                                        : green77(),
-                                                decoration: (courseData!
-                                                                .discountPercent ??
-                                                            0) >
-                                                        0
-                                                    ? TextDecoration.lineThrough
-                                                    : TextDecoration.none,
-                                                decorationColor:
-                                                    (courseData!.discountPercent ??
-                                                                0) >
-                                                            0
-                                                        ? greyCF
-                                                        : green77(),
-                                              ),
-                                            ),
-                                            if ((courseData!.discountPercent ??
-                                                    0) >
-                                                0) ...{
-                                              space(0, width: 8),
-                                              Text(
-                                                CurrencyUtils.calculator(
-                                                    (courseData!.price ?? 0) -
-                                                        ((courseData!.price ??
-                                                                0) *
-                                                            (courseData!
-                                                                    .discountPercent ??
-                                                                0) ~/
-                                                            100)),
-                                                style:
-                                                    style14Regular().copyWith(
-                                                  color: green77(),
-                                                ),
-                                              ),
-                                            },
-                                          ],
-                                        ),
-                                        space(16),
                                         Row(
                                           children: [
                                             Expanded(
@@ -703,7 +645,7 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                                                   0)) {
                                                         SingleCourseWidget
                                                                 .pricingPlanDialog(
-                                                                    courseData!)
+                                                                    courseData!, isBundle: isBundleCourse)
                                                             .then(
                                                                 (bool? value) {
                                                           if (value != null &&
@@ -812,11 +754,15 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                         button(
                                             onTap: () {
                                               nextRoute(LoginPage.pageName,
-                                                  isClearBackRoutes: true);
+                                                  isClearBackRoutes: true,
+                                                  arguments: [
+                                                    courseData!.id,
+                                                    isBundleCourse
+                                                  ]);
                                             },
                                             width: getSize().width,
                                             height: 53,
-                                            text: appText.login,
+                                            text: "Enroll Now",
                                             bgColor: green77(),
                                             textColor: Colors.white),
                                       }
@@ -896,6 +842,12 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                           },
                                           button(
                                               onTap: () {
+                                                if (courseData?.can?.view !=
+                                                    true) {
+                                                  showSnackBar(ErrorEnum.alert,
+                                                      appText.notAccessContent);
+                                                  return;
+                                                }
                                                 if (courseData?.type ==
                                                     'bundle') {
                                                   tabController.animateTo(1);
@@ -956,7 +908,8 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                         // leave a comment
                         AnimatedPositioned(
                           duration: const Duration(milliseconds: 350),
-                          bottom: canSubmitComment ? 0 : -150,
+                          bottom:
+                              canSubmitComment && token.isNotEmpty ? 0 : -150,
                           child: Container(
                             width: getSize().width,
                             padding: const EdgeInsets.only(

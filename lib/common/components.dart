@@ -171,6 +171,15 @@ Widget courseSliderItemShimmer() {
   );
 }
 
+// Scale down only when necessary; never truncate a monetary amount.
+Widget _coursePriceLine(String value, TextStyle style) => Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(value, style: style, maxLines: 1)),
+    );
+
 Widget courseItem(CourseModel courseData,
     {bool isSmallSize = true,
     double width = 158.0,
@@ -192,15 +201,8 @@ Widget courseItem(CourseModel courseData,
     height: height,
     child: GestureDetector(
       onTap: () {
-        if (courseData.price == 0) {
-          nextRoute(SingleCoursePage.pageName,
-              arguments: [courseData.id, courseData.type == 'bundle']);
-        } else if (token != null && token.isNotEmpty) {
-          nextRoute(SingleCoursePage.pageName,
-              arguments: [courseData.id, courseData.type == 'bundle']);
-        } else {
-          showSnackBar(ErrorEnum.alert, appText.notAccessContent);
-        }
+        nextRoute(SingleCoursePage.pageName,
+            arguments: [courseData.id, courseData.type == 'bundle']);
       },
       behavior: HitTestBehavior.opaque,
       child: Column(
@@ -466,7 +468,6 @@ Widget courseItem(CourseModel courseData,
                   ),
 
                   const Spacer(),
-                  const Spacer(),
 
                   // name and date and time
                   SizedBox(
@@ -535,78 +536,69 @@ Widget courseItem(CourseModel courseData,
 
                   const Spacer(),
 
-                  // price and type
-                  SizedBox(
-                    width: width,
-                    child: Row(
+                  // Both prices share the same left column; only the offer is on the right.
+                  if (!isShowReward && (courseData.discountPercent ?? 0) > 0)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Expanded(
-                          child: Row(
+                          flex: 3,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (isShowReward)
-                                Flexible(
-                                  child: Text(
-                                    courseData.points?.toString() ?? '-',
-                                    style: style14Regular()
-                                        .copyWith(color: yellow29),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                )
-                              else
-                                Flexible(
-                                  child: Text(
-                                    (courseData.price == 0)
-                                        ? appText.free
-                                        : CurrencyUtils.calculator(
-                                            courseData.price ?? 0,
-                                          ),
-                                    style: style12Regular().copyWith(
-                                      color:
-                                          (courseData.discountPercent ?? 0) > 0
-                                              ? greyCF
-                                              : green77(),
-                                      decoration:
-                                          (courseData.discountPercent ?? 0) > 0
-                                              ? TextDecoration.lineThrough
-                                              : TextDecoration.none,
-                                      decorationColor:
-                                          (courseData.discountPercent ?? 0) > 0
-                                              ? greyCF
-                                              : green77(),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                              _coursePriceLine(
+                                CurrencyUtils.calculator(courseData.price ?? 0),
+                                style12Regular().copyWith(
+                                  color: greyCF,
+                                  decoration: TextDecoration.lineThrough,
+                                  decorationColor: greyCF,
                                 ),
-                              if ((courseData.discountPercent ?? 0) > 0) ...[
-                                space(0, width: 8),
-                                Flexible(
-                                  child: Text(
-                                    CurrencyUtils.calculator(
-                                      (courseData.price ?? 0) -
-                                          ((courseData.price ?? 0) *
-                                              (courseData.discountPercent ??
-                                                  0) ~/
-                                              100),
-                                    ),
-                                    style: style14Regular().copyWith(
-                                      color: green77(),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
+                              ),
+                              const SizedBox(height: 2),
+                              _coursePriceLine(
+                                CurrencyUtils.calculator(
+                                    (courseData.price ?? 0) *
+                                        (1 -
+                                            (courseData.discountPercent ?? 0) /
+                                                100)),
+                                style14Regular().copyWith(
+                                    color: green77(),
+                                    fontWeight: FontWeight.w600),
+                              ),
                             ],
                           ),
                         ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          flex: 2,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Badges.off(
+                                  (courseData.discountPercent ?? 0).toString()),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                            child: _coursePriceLine(
+                          isShowReward
+                              ? courseData.points?.toString() ?? '-'
+                              : (courseData.price ?? 0) == 0
+                                  ? appText.free
+                                  : CurrencyUtils.calculator(courseData.price),
+                          style14Regular().copyWith(
+                              color: isShowReward ? yellow29 : green77()),
+                        )),
                         const SizedBox(width: 8),
-                        if ((courseData.discountPercent ?? 0) > 0)
-                          Badges.off(
-                            (courseData.discountPercent ?? 0).toString(),
-                          )
-                        else if (CourseUtils.checkType(courseData) ==
+                        if (CourseUtils.checkType(courseData) ==
                             CourseType.live)
                           Badges.liveClass()
                         else if (courseData.label == 'Course')
@@ -621,7 +613,6 @@ Widget courseItem(CourseModel courseData,
                           Badges.notConducted(),
                       ],
                     ),
-                  )
 
                   // const Spacer(),
                 ],
@@ -1438,10 +1429,14 @@ Widget courseItemVerticallyCartPage(CourseModel courseData,
                           Row(
                             children: [
                               Text(
-                                (courseData.price == 0)
+                                ((courseData.priceWithDiscount ??
+                                            courseData.price) ==
+                                        0)
                                     ? appText.free
                                     : CurrencyUtils.calculator(
-                                        courseData.price ?? 0),
+                                        courseData.priceWithDiscount ??
+                                            courseData.price ??
+                                            0),
                                 style: style12Regular().copyWith(
                                   color: (courseData.discountPercent ?? 0) > 0
                                       ? greyCF

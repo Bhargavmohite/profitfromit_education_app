@@ -21,6 +21,11 @@ const _bg = Color(0xFFF4F6FA);
 String _text(dynamic v) => v?.toString() ?? '';
 List _list(dynamic v) => v is List ? v : [];
 
+String _examStatus(dynamic result, String fallback) {
+  if (result is! Map) return fallback;
+  return '${result['is_passed'] == true ? 'Passed' : 'Not passed'} • Score ${result['score']} / ${result['total_marks']}';
+}
+
 class _Api {
   static String url(String path) =>
       '${Constants.baseUrl}certified-learning/$path';
@@ -89,37 +94,122 @@ Widget _image(dynamic url) => _text(url).isEmpty
 class CertifiedCoursesHomeSection extends StatefulWidget {
   const CertifiedCoursesHomeSection({super.key});
   @override
-  State<CertifiedCoursesHomeSection> createState() => _CertifiedCoursesHomeSectionState();
+  State<CertifiedCoursesHomeSection> createState() =>
+      _CertifiedCoursesHomeSectionState();
 }
-class _CertifiedCoursesHomeSectionState extends State<CertifiedCoursesHomeSection> {
+
+class _CertifiedCoursesHomeSectionState
+    extends State<CertifiedCoursesHomeSection> {
   late Future<Map<String, dynamic>> _courses;
   @override
-  void initState() { super.initState(); _courses = _Api.request('courses'); }
+  void initState() {
+    super.initState();
+    _courses = _Api.request('courses');
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
-    future: _courses,
-    builder: (context, snapshot) {
-      final courses = _list(snapshot.data?['courses']);
-      if (snapshot.connectionState == ConnectionState.done && !snapshot.hasError && courses.isEmpty) return const SizedBox.shrink();
-      return Padding(padding: const EdgeInsets.only(bottom: 15), child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start, children: [
-          HomeWidget.titleAndMore('Certified Courses', subtitle: 'Learn, practice and earn your course certificate', onTapViewAll: () => _open(context, const CertifiedCoursesPage())),
-          if (snapshot.hasError) TextButton.icon(onPressed: () => setState(() => _courses = _Api.request('courses')), icon: const Icon(Icons.refresh), label: const Text('Retry certified courses'))
-          else if (snapshot.connectionState != ConnectionState.done) const SizedBox(height: 100, child: Center(child: CircularProgressIndicator()))
-          else SizedBox(height: 232, child: ListView.builder(scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), itemCount: courses.length,
-            itemBuilder: (context, index) { final course = courses[index];
-              return Padding(padding: const EdgeInsetsDirectional.only(end: 12), child: Material(
-                color: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Color(0xFFE7EBF4))),
-                child: InkWell(borderRadius: BorderRadius.circular(18), onTap: () => Navigator.of(context).pushNamed(SingleCoursePage.pageName, arguments: CertifiedCourseArguments(_text(course['id']))),
-                  child: SizedBox(width: 178, child: Padding(padding: const EdgeInsets.all(10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    ClipRRect(borderRadius: BorderRadius.circular(15), child: SizedBox(height: 100, width: 158, child: _text(course['thumbnail']).isEmpty ? const Icon(Icons.school_outlined) : fadeInImage(_text(course['thumbnail']), 158, 100))),
-                    const SizedBox(height: 8), Text(_text(course['title']), style: style14Regular().copyWith(fontWeight: FontWeight.w700), maxLines: 3, overflow: TextOverflow.ellipsis),
-                    const Spacer(), Text(course['enrolled'] == true ? 'Enrolled' : '₹${course['price']}', style: style14Regular().copyWith(color: green77())),
-                  ]))))));
-            }))
-        ]));
-    });
+      future: _courses,
+      builder: (context, snapshot) {
+        final courses = _list(snapshot.data?['courses']);
+        if (snapshot.connectionState == ConnectionState.done &&
+            !snapshot.hasError &&
+            courses.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+            padding: const EdgeInsets.only(bottom: 15),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              HomeWidget.titleAndMore('Certified Courses',
+                  subtitle: 'Learn, practice and earn your course certificate',
+                  onTapViewAll: () =>
+                      _open(context, const CertifiedCoursesPage())),
+              if (snapshot.hasError)
+                TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _courses = _Api.request('courses')),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry certified courses'))
+              else if (snapshot.connectionState != ConnectionState.done)
+                const SizedBox(
+                    height: 100,
+                    child: Center(child: CircularProgressIndicator()))
+              else
+                SizedBox(
+                    height: 232,
+                    child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 4),
+                        itemCount: courses.length,
+                        itemBuilder: (context, index) {
+                          final course = courses[index];
+                          return Padding(
+                              padding:
+                                  const EdgeInsetsDirectional.only(end: 12),
+                              child: Material(
+                                  color: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      side: const BorderSide(
+                                          color: Color(0xFFE7EBF4))),
+                                  child: InkWell(
+                                      borderRadius: BorderRadius.circular(18),
+                                      onTap: () => Navigator.of(context)
+                                          .pushNamed(SingleCoursePage.pageName,
+                                              arguments:
+                                                  CertifiedCourseArguments(
+                                                      _text(course['id']))),
+                                      child: SizedBox(
+                                          width: 178,
+                                          child: Padding(
+                                              padding: const EdgeInsets.all(10),
+                                              child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    ClipRRect(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(15),
+                                                        child: SizedBox(
+                                                            height: 100,
+                                                            width: 158,
+                                                            child: _text(course[
+                                                                        'thumbnail'])
+                                                                    .isEmpty
+                                                                ? const Icon(Icons
+                                                                    .school_outlined)
+                                                                : fadeInImage(
+                                                                    _text(course[
+                                                                        'thumbnail']),
+                                                                    158,
+                                                                    100))),
+                                                    const SizedBox(height: 8),
+                                                    Text(_text(course['title']),
+                                                        style: style14Regular()
+                                                            .copyWith(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700),
+                                                        maxLines: 3,
+                                                        overflow: TextOverflow
+                                                            .ellipsis),
+                                                    const Spacer(),
+                                                    Text(
+                                                        course['enrolled'] ==
+                                                                true
+                                                            ? 'Enrolled'
+                                                            : '₹${course['price']}',
+                                                        style: style14Regular()
+                                                            .copyWith(
+                                                                color:
+                                                                    green77())),
+                                                  ]))))));
+                        }))
+            ]));
+      });
 }
 
 class CertifiedCoursesPage extends StatelessWidget {
@@ -201,9 +291,10 @@ class _DataPageState extends State<_DataPage> {
       body: FutureBuilder<Map<String, dynamic>>(
           future: future,
           builder: (c, s) {
-            if (s.connectionState != ConnectionState.done)
+            if (s.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
-            if (s.hasError)
+            }
+            if (s.hasError) {
               return Center(
                   child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -212,6 +303,7 @@ class _DataPageState extends State<_DataPage> {
                         TextButton(
                             onPressed: refresh, child: const Text('Retry'))
                       ])));
+            }
             return RefreshIndicator(
                 onRefresh: refresh,
                 child: ListView(
@@ -322,13 +414,15 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
           body: FutureBuilder<Map<String, dynamic>>(
               future: future,
               builder: (c, s) {
-                if (s.connectionState != ConnectionState.done)
+                if (s.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
-                if (s.hasError)
+                }
+                if (s.hasError) {
                   return Center(
                       child: TextButton(
                           onPressed: refresh,
                           child: const Text('Unable to load course. Retry')));
+                }
                 final d = s.data!;
                 final enrolled = d['enrolled'] == true;
                 final modules = _list(d['modules']);
@@ -379,9 +473,9 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
                           ListTile(
                               leading: const Icon(Icons.quiz_outlined),
                               title: const Text('Module quiz'),
-                              subtitle: Text(m['quiz_ready'] == true
+                              subtitle: Text(_examStatus(m['quiz_result'], m['quiz_ready'] == true
                                   ? '10 questions'
-                                  : 'Complete lessons to unlock'),
+                                  : 'Complete lessons to unlock')),
                               onTap: enrolled && m['quiz_ready'] == true
                                   ? () => visit(_ExamPage(
                                       kind: 'quiz', id: m['id'].toString()))
@@ -391,9 +485,9 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
                       leading:
                           const Icon(Icons.assignment_outlined, color: _blue),
                       title: const Text('Mock test'),
-                      subtitle: Text(d['mock_ready'] == true
+                      subtitle: Text(_examStatus(d['mock_result'], d['mock_ready'] == true
                           ? '100 questions'
-                          : 'Pass all module quizzes to unlock'),
+                          : 'Pass all module quizzes to unlock')),
                       onTap: d['mock_ready'] == true
                           ? () => visit(_ExamPage(kind: 'mock', id: id))
                           : null)),
@@ -639,16 +733,19 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
           body: FutureBuilder<Map<String, dynamic>>(
               future: future,
               builder: (c, s) {
-                if (s.connectionState != ConnectionState.done)
+                if (s.connectionState != ConnectionState.done) {
                   return Center(child: loading());
-                if (s.hasError)
+                }
+                if (s.hasError) {
                   return Center(
                       child: TextButton(
                           onPressed: refresh,
                           child: const Text('Unable to load content. Retry')));
+                }
                 final d = s.data!;
-                if (d['enrolled'] != true)
+                if (d['enrolled'] != true) {
                   return const Center(child: Text('Enrollment required.'));
+                }
                 final modules = _list(d['modules']);
                 final lessons = modules
                     .expand((m) => _list(m['lessons']))
@@ -687,8 +784,9 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
                                         () {
                                   setState(() {
                                     final key = _text(m['id']);
-                                    if (!expanded.add(key))
+                                    if (!expanded.add(key)) {
                                       expanded.remove(key);
+                                    }
                                   });
                                 },
                                         transparentColor: true,
@@ -730,22 +828,28 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
                             leading:
                                 Icon(Icons.quiz_outlined, color: green77()),
                             title: Text(_text(m['title'])),
-                            subtitle: Text(m['passed'] == true
-                                ? 'Quiz passed'
-                                : m['quiz_ready'] == true
+                            subtitle: Text(_examStatus(m['quiz_result'], m['quiz_ready'] == true
                                     ? '10 questions'
-                                    : 'Complete lessons to unlock'),
-                            onTap: m['quiz_ready'] == true
-                                ? () => openExam('quiz', _text(m['id']))
-                                : null)),
+                                    : 'Complete lessons to unlock')),
+                            onTap: () {
+                              if (m['quiz_ready'] == true) {
+                                openExam('quiz', _text(m['id']));
+                              } else {
+                                _message(context, 'Complete all lessons in this module to unlock the quiz.');
+                              }
+                            })),
                       _panel(ListTile(
                           title: const Text('Mock test'),
-                          subtitle: Text(d['mock_ready'] == true
+                          subtitle: Text(_examStatus(d['mock_result'], d['mock_ready'] == true
                               ? '100 questions'
-                              : 'Pass all module quizzes to unlock'),
-                          onTap: d['mock_ready'] == true
-                              ? () => openExam('mock', widget.id)
-                              : null))
+                              : 'Pass all module quizzes to unlock')),
+                          onTap: () {
+                            if (d['mock_ready'] == true) {
+                              openExam('mock', widget.id);
+                            } else {
+                              _message(context, 'Pass all module quizzes to unlock the mock test.');
+                            }
+                          }))
                     ]),
                     ListView(padding: padding(), children: [
                       _panel(ListTile(
@@ -786,12 +890,13 @@ class _LessonPageState extends State<_LessonPage> {
     completed = widget.lesson['completed'] == true;
     if (!vimeo) {
       final id = YoutubePlayer.convertUrlToId(_text(widget.lesson['video']));
-      if (id != null)
+      if (id != null) {
         yt = YoutubePlayerController(
             initialVideoId: id,
             flags: YoutubePlayerFlags(
                 autoPlay: false,
                 startAt: int.tryParse(_text(widget.lesson['position'])) ?? 0));
+      }
     }
   }
 
@@ -837,7 +942,10 @@ class _LessonPageState extends State<_LessonPage> {
             Text(_text(widget.lesson['title']), style: style16Bold()),
             space(8),
             vimeo
-                ? VimeoVideoPlayerWidget(_text(widget.lesson['video']))
+                ? VimeoVideoPlayerWidget(_text(widget.lesson['video']),
+                    key: ValueKey(
+                        'vimeo:${widget.lesson['id']}:${widget.lesson['video']}'),
+                    resumeKey: 'certified:${widget.lesson['id']}')
                 : yt != null
                     ? YoutubePlayer(
                         controller: yt!,
@@ -875,7 +983,7 @@ class _LessonPageState extends State<_LessonPage> {
                   onChanged: busy || completed || (!vimeo && yt == null)
                       ? null
                       : (v) => save(v),
-                  activeColor: green77())
+                  activeThumbColor: green77())
             ]),
             space(16),
             button(
@@ -920,7 +1028,7 @@ class _ExamPageState extends State<_ExamPage> {
     setState(() => busy = true);
     try {
       final r = await _Api.request(
-          path, {'token': data['token'], 'answers': answers});
+          path, {'token': data['token'], 'answers': answers.isEmpty ? <dynamic>[] : answers});
       if (mounted) setState(() => result = r);
     } catch (e) {
       if (mounted) _message(context, e);
@@ -952,9 +1060,10 @@ class _ExamPageState extends State<_ExamPage> {
           : FutureBuilder<Map<String, dynamic>>(
               future: future,
               builder: (c, s) {
-                if (s.connectionState != ConnectionState.done)
+                if (s.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
-                if (s.hasError) return Center(child: Text(s.error.toString()));
+                }
+                if (s.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(s.error.toString()), FilledButton(onPressed: () => setState(() { answers.clear(); future = _Api.request(path); }), child: const Text('Retry'))])));
                 final data = s.data!;
                 final questions = _list(data['questions']);
                 return ListView(padding: const EdgeInsets.all(16), children: [
@@ -982,7 +1091,7 @@ class _ExamPageState extends State<_ExamPage> {
                                             answers[q['id'].toString()] = v!))
                             ]))),
                   FilledButton(
-                      onPressed: busy ? null : () => submit(data),
+                      onPressed: busy || questions.isEmpty || answers.length != questions.length ? null : () => submit(data),
                       child: Text(busy ? 'Submitting…' : 'Submit answers'))
                 ]);
               }));

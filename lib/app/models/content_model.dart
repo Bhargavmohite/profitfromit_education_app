@@ -8,11 +8,10 @@ class ContentModel {
   int? createdAt;
   int? checkAllContentsPass;
   List<ContentItem>? items;
-  bool isOpen=false;
+  bool isOpen = false;
 
   ContentModel(
-      {
-      this.type,
+      {this.type,
       this.id,
       this.title,
       this.topicsCount,
@@ -33,7 +32,6 @@ class ContentModel {
         items!.add(ContentItem.fromJson(v));
       });
     }
-    
   }
 
   Map<String, dynamic> toJson() {
@@ -60,6 +58,7 @@ class ContentItem {
   String? link;
   int? id;
   String? title;
+  String? accessibility;
   String? fileType;
   String? storage;
   String? volume;
@@ -84,8 +83,7 @@ class ContentItem {
       this.downloadable,
       this.time,
       this.questionCount,
-      this.date
-    });
+      this.date});
 
   ContentItem.fromJson(Map<String, dynamic> json) {
     can = json['can'] != null ? Can.fromJson(json['can']) : null;
@@ -96,6 +94,7 @@ class ContentItem {
     link = json['link'];
     id = json['id'];
     title = json['title'];
+    accessibility = json['accessibility'];
     fileType = json['file_type'];
     storage = json['storage'];
     volume = json['volume'];
@@ -118,6 +117,7 @@ class ContentItem {
     data['link'] = link;
     data['id'] = id;
     data['title'] = title;
+    data['accessibility'] = accessibility;
     data['file_type'] = fileType;
     data['storage'] = storage;
     data['volume'] = volume;

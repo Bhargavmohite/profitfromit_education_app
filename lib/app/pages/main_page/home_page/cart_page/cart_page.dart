@@ -34,6 +34,7 @@ class CartPage extends StatefulWidget {
 
 class _CartPageState extends State<CartPage> {
   bool isLoading = false;
+  bool cartLoadFailed = false;
   bool isLoadingWebCheckout = false;
 
   int? discountId;
@@ -55,10 +56,9 @@ class _CartPageState extends State<CartPage> {
 
     CartModel? cartModel = await CartService.getCart();
 
+    if (!mounted) return;
     setState(() {
-      debugPrint("cart model ===========> $cartModel");
-
-      locator<UserProvider>().setCartData(cartModel);
+      cartLoadFailed = cartModel == null;
       isLoading = false;
     });
   }
@@ -73,7 +73,12 @@ class _CartPageState extends State<CartPage> {
                 ? '${appText.cart} (${userProvider.cartData?.items?.length})'
                 : appText.cart,
           ),
-          body: Column(
+          body: cartLoadFailed && !isLoading
+              ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text("Unable to load cart pricing. Please retry."),
+                  TextButton(onPressed: getData, child: const Text("Retry")),
+                ]))
+              : Column(
             children: [
               Expanded(
                 child: isLoading
@@ -196,20 +201,8 @@ class _CartPageState extends State<CartPage> {
                                                             .cartData
                                                             ?.items?[index]
                                                             .price,
-                                                        discountPercent: (userProvider
-                                                                    .cartData
-                                                                    ?.items?[
-                                                                        index]
-                                                                    .discount) !=
-                                                                null
-                                                            ? ((((userProvider.cartData?.items?[index].price ??
-                                                                                1) -
-                                                                            (userProvider.cartData?.items?[index].discount ??
-                                                                                1)) /
-                                                                        100) *
-                                                                    100)
-                                                                .toInt()
-                                                            : 0,
+                                                        priceWithDiscount: userProvider.cartData?.items?[index].discount,
+                                                        discountPercent: 0,
                                                         rate: userProvider
                                                             .cartData
                                                             ?.items?[index]
@@ -392,6 +385,11 @@ class _CartPageState extends State<CartPage> {
                                                     isLoadingWebCheckout =
                                                         false;
                                                   });
+                                                  if (!mounted) return;
+                                                  if (link == null || link.isEmpty) {
+                                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Unable to open checkout. Please retry.")));
+                                                    return;
+                                                  }
                                                   nextRoute(
                                                       WebCheckoutV2Page
                                                           .pageName,

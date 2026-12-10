@@ -1,3 +1,4 @@
+import 'package:webinar/app/services/user_service/quiz_service.dart';
 import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
@@ -405,54 +406,62 @@ class SingleCourseWidget {
                       child: Row(
                         children: List.generate(
                             contents[index].items?.length ?? 0, (i) {
-                          if (courseData.can!.view == true) {
-                            return horizontalChapterItem(
-                              colorType(contents[index].items![i]),
-                              iconType(contents[index].items![i]),
-                              contents[index].items?[i].title ?? '',
-                              subTitleType(contents[index].items![i]),
-                              () {
-                                if (contents[index].items?[i].can?.view ==
-                                    true) {
-                                  if (contents[index].items![i].type ==
-                                      'assignment') {
-                                    nextRoute(AssignmentsPage.pageName);
-                                  } else if (contents[index].items![i].type ==
-                                      'quiz') {
-                                    nextRoute(QuizzesPage.pageName);
-                                  } else {
-                                    int previousIndex = i - 1;
-                                    String? previousLink;
-
-                                    if (previousIndex >= 0) {
-                                      previousLink = contents[index]
-                                          .items![previousIndex]
-                                          .link;
-                                    }
-
-                                    print("List item clicked and ");
-
-                                    nextRoute(SingleContentPage.pageName,
-                                        arguments: [
-                                          contents[index].items![i],
-                                          courseData.id,
-                                          previousLink,
-                                          i,
-                                          contents[index].items!,
-                                        ]);
-                                  }
+                          return horizontalChapterItem(
+                            colorType(contents[index].items![i]),
+                            iconType(contents[index].items![i]),
+                            contents[index].items?[i].title ?? '',
+                            subTitleType(contents[index].items![i]),
+                            () {
+                              if (courseData.can?.view == true &&
+                                  contents[index].items?[i].can?.view == true &&
+                                  (courseData.authHasBought == true ||
+                                      (contents[index]
+                                                  .items?[i]
+                                                  .accessibility ==
+                                              "free" &&
+                                          contents[index].items?[i].type !=
+                                              "quiz" &&
+                                          contents[index].items?[i].type !=
+                                              "assignment"))) {
+                                if (contents[index].items![i].type ==
+                                    'assignment') {
+                                  nextRoute(AssignmentsPage.pageName);
+                                } else if (contents[index].items![i].type ==
+                                    'quiz') {
+                                  QuizService.openCourseQuiz(contents[index].items![i].id);
                                 } else {
-                                  closeSnackBar();
-                                  showSnackBar(ErrorEnum.alert,
-                                      appText.notAccessContent);
+                                  int previousIndex = i - 1;
+                                  String? previousLink;
+
+                                  if (previousIndex >= 0) {
+                                    previousLink = contents[index]
+                                        .items![previousIndex]
+                                        .link;
+                                  }
+
+                                  print("List item clicked and ");
+
+                                  nextRoute(SingleContentPage.pageName,
+                                      arguments: [
+                                        contents[index].items![i],
+                                        courseData.id,
+                                        previousLink,
+                                        i,
+                                        contents[index].items!,
+                                      ]);
                                 }
-                              },
-                              height: sizeType(contents[index].items![i])
-                                  .toDouble(),
-                            );
-                          } else {
-                            return const SizedBox.shrink();
-                          }
+                              } else {
+                                closeSnackBar();
+                                showSnackBar(
+                                    ErrorEnum.alert,
+                                    courseData.authHasBought == true
+                                        ? appText.notAccessContent
+                                        : "Enroll in this course to unlock this lesson.");
+                              }
+                            },
+                            height:
+                                sizeType(contents[index].items![i]).toDouble(),
+                          );
                         }),
                       ),
                     ),
@@ -481,7 +490,8 @@ class SingleCourseWidget {
                       padding: padding(),
                       child: Row(
                         children: List.generate(courseData.quizzes.length, (i) {
-                          if (courseData.can!.view == true) {
+                          if (courseData.authHasBought == true &&
+                              courseData.can?.view == true) {
                             return horizontalChapterItem(
                                 green77(),
                                 AppAssets.shieldSvg,
@@ -525,7 +535,8 @@ class SingleCourseWidget {
                       child: Row(
                         children:
                             List.generate(courseData.certificates.length, (i) {
-                          if (courseData.can!.view == true) {
+                          if (courseData.authHasBought == true &&
+                              courseData.can?.view == true) {
                             return horizontalChapterItem(
                                 orange50,
                                 AppAssets.certificates2Svg,
@@ -863,7 +874,7 @@ class SingleCourseWidget {
     );
   }
 
-  static Future<bool?> pricingPlanDialog(SingleCourseModel courseData) async {
+  static Future<bool?> pricingPlanDialog(SingleCourseModel courseData, {bool isBundle = false}) async {
     String? selectedType;
     BuyTicketsModel? selectedTicket;
 
@@ -1077,8 +1088,9 @@ class SingleCourseWidget {
                         isLoading = true;
                       });
 
-                      bool res = await CartService.store(
-                          courseData.id!, selectedTicket!.id!);
+                      bool res = await CartService.add(courseData.id!.toString(),
+                          isBundle ? 'bundle' : 'webinar', '',
+                          ticketId: selectedTicket!.id!);
 
                       state(() {
                         isLoading = false;
@@ -1094,7 +1106,7 @@ class SingleCourseWidget {
 
                       bool res = await CartService.add(
                           courseData.id!.toString(),
-                          courseData.type == 'bundle' ? 'bundle' : 'webinar',
+                          isBundle ? 'bundle' : 'webinar',
                           '');
 
                       state(() {

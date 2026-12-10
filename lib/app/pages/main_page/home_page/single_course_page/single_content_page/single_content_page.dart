@@ -1370,6 +1370,8 @@ class _SingleContentPageState extends State<SingleContentPage> {
                             if (singleContentData?.storage == 'vimeo') ...{
                               VimeoVideoPlayerWidget(
                                 singleContentData?.file ?? '',
+                                key: ValueKey('vimeo:$courseId:${content?.id}:${singleContentData?.file}'),
+                                resumeKey: 'course:$courseId:${content?.id}',
                               ),
                             },
                           },

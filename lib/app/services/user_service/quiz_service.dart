@@ -4,6 +4,7 @@ import 'package:http/http.dart';
 import 'package:webinar/app/models/list_quiz_model.dart';
 import 'package:webinar/app/models/quize_model.dart';
 import 'package:webinar/common/components.dart';
+import 'package:webinar/common/common.dart';
 
 import '../../../common/enums/error_enum.dart';
 import '../../../common/utils/constants.dart';
@@ -11,6 +12,23 @@ import '../../../common/utils/error_handler.dart';
 import '../../../common/utils/http_handler.dart';
 
 class QuizService{
+
+  static Future<void> openCourseQuiz(int? id) async {
+    if (id == null) return;
+    await nextRoute('/quiz-info', arguments: [id, '', null, 'CourseQuiz']);
+  }
+
+  static Future<Quiz?> getQuiz(int id) async {
+    try {
+      final response = await httpGetWithToken('${Constants.baseUrl}panel/quizzes/$id');
+      final body = jsonDecode(response.body);
+      if (body['success'] == true || body['success'] == 1) {
+        return Quiz.fromJson(body['data']);
+      }
+      ErrorHandler().showError(ErrorEnum.error, body, readMessage: true);
+    } catch (_) {}
+    return null;
+  }
 
   static Future<List<ListQuizModel>> getList()async{
     List<ListQuizModel> data = [];
@@ -220,7 +238,7 @@ class QuizService{
     }
   }
 
-  static Future<bool> storeResult(int quizId,int quizResultId, List<Question> questions) async {
+  static Future<QuizModel?> storeResult(int quizId,int quizResultId, List<Question> questions) async {
     try{
       String url = '${Constants.baseUrl}panel/quizzes/$quizId/store-result';
       // print(url);
@@ -261,14 +279,14 @@ class QuizService{
       
       if(jsonResponse?['success'] ?? false){
 
-        return true;
+        return QuizModel.fromJson(jsonResponse['data']['result']);
       }else{
         ErrorHandler().showError(ErrorEnum.error, jsonResponse);
-        return false;
+        return null;
       }
 
     }catch(e){
-      return false;
+      return null;
     }
   }
 

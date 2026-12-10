@@ -1,3 +1,4 @@
+import 'package:webinar/app/services/user_service/quiz_service.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -14,7 +15,6 @@ import 'package:webinar/app/models/single_course_model.dart';
 import 'package:webinar/app/pages/main_page/home_page/assignments_page/assignments_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/certificates_page/certificates_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/quizzes_page/quiz_page.dart';
-import 'package:webinar/app/pages/main_page/home_page/quizzes_page/quizzes_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/forum_page/search_forum_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_content_page/single_content_page.dart';
 import 'package:webinar/app/services/user_service/forum_service.dart';
@@ -205,20 +205,8 @@ class LearningWidget {
                                       contents[index].items!,
                                     ]);
                                   } else if (contents[index].items![i].type == 'quiz') {
-                                    int previousIndex = i - 1;
-                                    String? previousLink;
-
-                                    if (previousIndex >= 0) {
-                                      previousLink = contents[index].items![previousIndex].link;
-                                    }
-
-                                    await nextRoute(QuizzesPage.pageName, arguments: [
-                                      contents[index].items![i],
-                                      courseId,
-                                      previousLink,
-                                      i,
-                                      contents[index].items!,
-                                    ]);
+                                    await QuizService.openCourseQuiz(contents[index].items![i].id);
+                                    getNewData();
                                   } else {
                                     int previousIndex = i - 1;
                                     String? previousLink;

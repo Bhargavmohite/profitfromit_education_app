@@ -126,7 +126,9 @@ class _MainPageState extends State<MainPage> {
       final PackageInfo info = await WhatsNewService.installedPackage();
       // Once per installed build unless explicitly previewing in debug.
       if (!WhatsNewService.previewOnEveryDebugLaunch &&
-          await WhatsNewService.hasSeen(info)) return;
+          await WhatsNewService.hasSeen(info)) {
+        return;
+      }
       final release =
           WhatsNewService.forStartup(await WhatsNewService.fetch(), info);
       if (release == null) {

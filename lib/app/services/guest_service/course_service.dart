@@ -12,6 +12,7 @@ import 'package:webinar/app/models/popup_list_model.dart';
 import 'package:webinar/app/models/single_course_model.dart';
 import 'package:webinar/app/models/user_model.dart';
 import 'package:webinar/common/data/api_public_data.dart';
+import 'package:webinar/common/data/app_data.dart';
 import 'package:webinar/common/utils/constants.dart';
 import 'package:webinar/common/utils/http_handler.dart';
 
@@ -166,16 +167,14 @@ class CourseService {
     try {
       String url =
           '${Constants.baseUrl}${isPrivate ? 'panel/webinars' : isBundle ? 'bundles' : 'courses'}/$id';
-      Response res = await httpGet(url, isSendToken: true);
+      Response res = await httpGet(url, isSendToken: (await AppData.getAccessToken()).isNotEmpty);
 
       var jsonRes = jsonDecode(res.body);
 
       debugPrint("getContent url =======> $url");
-      debugPrint("getContent response =======> ${res.body}");
 
-      debugPrint(
-        "COURSE API LINK =======> ${jsonRes['data']?['link']}",
-      );
+
+
 
       if (jsonRes['success'] ?? false) {
         return SingleCourseModel.fromJson(
@@ -434,12 +433,12 @@ class CourseService {
       String url = '${Constants.baseUrl}courses/$courseId/content';
 
       Response res =
-          await httpGetWithToken(url, isRedirectingStatusCode: false);
+          await httpGet(url, isSendToken: (await AppData.getAccessToken()).isNotEmpty, isRedirectingStatusCode: false);
 
       var jsonResponse = jsonDecode(res.body);
 
       debugPrint("getContent url =======> $url");
-      debugPrint("getContent response =======> ${res.body}");
+
 
       if (jsonResponse['success']) {
         jsonResponse['data'].forEach((json) {
