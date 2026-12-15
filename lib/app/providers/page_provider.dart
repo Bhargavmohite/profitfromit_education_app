@@ -1,6 +1,7 @@
 // ignore_for_file: unused_import
 
 import 'package:flutter/material.dart';
+import 'package:webinar/app/services/app_activity/app_activity_service.dart';
 import 'package:webinar/app/pages/main_page/categories_page/categories_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/events_page/events_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/home_page.dart';
@@ -25,6 +26,7 @@ class PageProvider extends ChangeNotifier {
 
   setPage(PageNames data, {bool emit = true}) {
     page = data;
+    AppActivityService.instance.mainTabChanged(data.name);
     if (emit) {
       notifyListeners();
     }

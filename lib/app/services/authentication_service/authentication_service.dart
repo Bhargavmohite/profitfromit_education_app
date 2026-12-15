@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:developer';
+import 'package:webinar/app/services/app_activity/app_activity_service.dart';
 import 'package:webinar/app/models/register_config_model.dart';
 import 'package:webinar/common/data/app_data.dart';
 import 'package:webinar/common/enums/error_enum.dart';
@@ -305,6 +306,8 @@ class AuthenticationService {
       if (jsonResponse['success']) {
         await AppData.saveAccessToken(jsonResponse['data']['token']);
         await AppData.saveName(name);
+        // Capture the successful step-three token before the UI clears it.
+        AppActivityService.instance.registrationCompleted(jsonResponse['data']['token'] as String);
         return true;
       } else {
         ErrorHandler().showError(ErrorEnum.error, jsonResponse);

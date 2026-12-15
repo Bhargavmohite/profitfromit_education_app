@@ -29,7 +29,6 @@ import '../../../../../config/colors.dart';
 import '../../../../../common/components.dart';
 import '../../../../pages/main_page/home_page/assignments_page/assignments_page.dart';
 import '../../../../pages/main_page/home_page/quizzes_page/quiz_page.dart';
-import '../../../../pages/main_page/home_page/quizzes_page/quizzes_page.dart';
 import '../../blog_widget/blog_widget.dart';
 
 class SingleCourseWidget {

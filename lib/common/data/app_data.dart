@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:webinar/app/services/app_activity/app_activity_service.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,7 +7,9 @@ class AppData {
 
   static Future saveAccessToken(String data) async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    return await prefs.setString('access_token', data);
+    final saved = await prefs.setString('access_token', data);
+    if (saved) AppActivityService.instance.authChanged();
+    return saved;
   }
 
   static Future<String> getAccessToken() async {

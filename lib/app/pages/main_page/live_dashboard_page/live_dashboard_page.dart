@@ -40,7 +40,7 @@ class LiveDashboardPage extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Choose a dashboard to explore live market intelligence or Q1 FY27 earnings analysis.',
+              'Choose a dashboard to explore live market intelligence or Q2 & H1 FY27 earnings analysis.',
               style: TextStyle(
                 color: Color(0xFF667085),
                 fontSize: 13,
@@ -59,11 +59,11 @@ class LiveDashboardPage extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             _DashboardCard(
-              title: 'Q1FY27',
+              title: 'Q2 FY27',
               subtitle:
-                  'Q1 FY27 earnings intelligence, breadth, heatmap, sector trends, company performance and growth leaders.',
+                  'Explore Q2 & H1 earnings, market pulse, sector and industry performance, company fundamentals and PFI baskets.',
               icon: Icons.analytics_rounded,
-              badge: 'EARNINGS',
+              badge: 'NEW',
               accent: const Color(0xFF0D3CCF),
               onTap: () => nextRoute(Q1FY27Page.pageName),
             ),

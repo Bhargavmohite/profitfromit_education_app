@@ -1,6 +1,7 @@
 // ignore_for_file: unused_import
 
 import 'dart:async';
+import 'package:webinar/app/services/app_activity/app_activity_service.dart';
 
 import 'package:app_links/app_links.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -196,12 +197,14 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
+    unawaited(AppActivityService.instance.start());
     analyticsObserver =
         FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance);
   }
 
   @override
   void dispose() {
+    AppActivityService.instance.stop();
     _diwaliRouteObserver.dispose();
     super.dispose();
   }
@@ -232,6 +235,7 @@ class _MyAppState extends State<MyApp> {
           Constants.singleCourseRouteObserver,
           Constants.contentRouteObserver,
           _diwaliRouteObserver,
+          AppActivityService.instance.navigatorObserver,
         ],
         // Overlay above the active screen. No changes to login or navigation.
         builder: (context, child) => AppUpdateGate(

@@ -12,7 +12,6 @@ import 'package:webinar/app/models/single_course_model.dart';
 import 'package:webinar/app/pages/authentication_page/login_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/assignments_page/assignments_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/cart_page/cart_page.dart';
-import 'package:webinar/app/pages/main_page/home_page/quizzes_page/quizzes_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/learning_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/subscription_page/subscription_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_content_page/single_content_page.dart';
