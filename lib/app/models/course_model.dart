@@ -47,7 +47,7 @@ class CourseModel {
   int? reviewsCount;
   int? points;
   int? progress;
-  int? progressPercent;
+  double? progressPercent;
   String? category;
   int? capacity;
 
@@ -169,8 +169,8 @@ class CourseModel {
     purchasedAt = json['purchased_at'];
     reviewsCount = json['reviews_count'];
     points = json['points'];
-    progress = (double.parse(json['progress']?.toString() ?? '0.0')).toInt();
-    progressPercent = (double.parse(json['progress_percent']?.toString() ?? '0.0')).toInt();
+    progress = (double.tryParse(json['progress']?.toString() ?? '') ?? 0.0).toInt();
+    progressPercent = double.tryParse(json['progress_percent']?.toString() ?? '') ?? 0.0;
     
     category = json['category'].runtimeType == String ? json['category'] : json['category']?['slug'];
     capacity = json['capacity'];

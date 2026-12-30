@@ -10,6 +10,7 @@ class AssignmentModel {
   int? deadlineTime;
   Can? can;
   String? description;
+  int? webinarId;
   String? webinarTitle;
   String? webinarImage;
   int? firstSubmission;
@@ -40,6 +41,7 @@ class AssignmentModel {
       this.deadlineTime,
       this.can,
       this.description,
+      this.webinarId,
       this.webinarTitle,
       this.webinarImage,
       this.firstSubmission,
@@ -72,6 +74,7 @@ class AssignmentModel {
     deadlineTime = json['deadline_time'];
     can = json['can'] != null ? Can.fromJson(json['can']) : null;
     description = json['description'];
+    webinarId = json['webinar_id'];
     webinarTitle = json['webinar_title'];
     webinarImage = json['webinar_image'];
     firstSubmission = json['first_submission'];
@@ -104,6 +107,7 @@ class AssignmentModel {
       data['can'] = can!.toJson();
     }
     data['description'] = description;
+    data['webinar_id'] = webinarId;
     data['webinar_title'] = webinarTitle;
     data['webinar_image'] = webinarImage;
     data['first_submission'] = firstSubmission;

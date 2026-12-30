@@ -8,6 +8,7 @@ class ContentModel {
   int? createdAt;
   int? checkAllContentsPass;
   List<ContentItem>? items;
+  ContentItem? standaloneItem;
   bool isOpen = false;
 
   ContentModel(
@@ -26,6 +27,9 @@ class ContentModel {
     topicsCount = json['topics_count'];
     createdAt = json['created_at'];
     checkAllContentsPass = json['check_all_contents_pass'];
+    if (json['type'] == 'file' && json['items'] == null) {
+      standaloneItem = ContentItem.fromJson(json);
+    }
     if (json['items'] != null) {
       items = <ContentItem>[];
       json['items'].forEach((v) {
@@ -65,6 +69,7 @@ class ContentItem {
   String? summary;
   int? downloadable;
   int? time;
+  int? videoDurationSeconds;
   int? questionCount;
   int? date;
 
@@ -82,6 +87,7 @@ class ContentItem {
       this.volume,
       this.downloadable,
       this.time,
+      this.videoDurationSeconds,
       this.questionCount,
       this.date});
 
@@ -100,6 +106,8 @@ class ContentItem {
     volume = json['volume'];
     downloadable = json['downloadable'];
     time = json['time'];
+    videoDurationSeconds =
+        int.tryParse(json['video_duration_seconds']?.toString() ?? '');
     questionCount = json['question_count'];
     date = json['date'];
     summary = json['summary'];
@@ -122,6 +130,7 @@ class ContentItem {
     data['storage'] = storage;
     data['volume'] = volume;
     data['downloadable'] = downloadable;
+    data['video_duration_seconds'] = videoDurationSeconds;
     return data;
   }
 }

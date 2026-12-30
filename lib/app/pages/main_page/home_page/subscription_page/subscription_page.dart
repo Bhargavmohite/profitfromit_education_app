@@ -4,7 +4,8 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher_string.dart';
+import 'package:url_launcher/url_launcher_string.dart' hide launchUrlString;
+import 'package:webinar/common/utils/safe_url_launcher.dart';
 import 'package:webinar/app/models/saas_package_model.dart';
 import 'package:webinar/app/pages/main_page/home_page/payment_status_page/payment_status_page.dart';
 import 'package:webinar/app/providers/user_provider.dart';
@@ -45,7 +46,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> with SingleTickerPr
   bool isLoadingSubscription = false;
   bool isLoadingSaasPackage = false;
 
-  late StreamSubscription _sub;
+  StreamSubscription? _sub;
 
 
   @override
@@ -74,6 +75,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> with SingleTickerPr
       saasPackageData = await SubscriptionService.getSaasPackages();
     }
     
+    if (!mounted) return;
     setState(() {
       isLoading = false;
     });
@@ -109,7 +111,10 @@ class _SubscriptionPageState extends State<SubscriptionPage> with SingleTickerPr
 
   @override
   void dispose() {
-    _sub.cancel();
+    _sub?.cancel();
+    tabController.dispose();
+    pageController.dispose();
+    saasPageController.dispose();
     super.dispose();
   }
 
@@ -122,7 +127,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> with SingleTickerPr
 
         body: isLoading 
       ? loading()
-      : Column(
+      : data == null ? Center(child: TextButton(onPressed: getData, child: const Text('Unable to load subscriptions. Retry'))) : Column(
           children: [
 
             tabBar(
@@ -178,7 +183,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> with SingleTickerPr
                           'x-locale' : locator<AppLanguage>().currentLanguage.toLowerCase(),
                         };
 
-                        await launchUrlString(
+                        await safeLaunchUrlString(
                           link,
                           mode: LaunchMode.externalApplication,
                           webViewConfiguration: WebViewConfiguration(
@@ -223,7 +228,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> with SingleTickerPr
                             'x-locale' : locator<AppLanguage>().currentLanguage.toLowerCase(),
                           };
 
-                          await launchUrlString(
+                          await safeLaunchUrlString(
                             link,
                             mode: LaunchMode.externalApplication,
                             webViewConfiguration: WebViewConfiguration(

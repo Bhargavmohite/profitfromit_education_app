@@ -12,7 +12,9 @@ import 'package:webinar/app/models/forum_answer_model.dart';
 import 'package:webinar/app/models/forum_model.dart';
 import 'package:webinar/app/models/notice_model.dart';
 import 'package:webinar/app/models/single_course_model.dart';
-import 'package:webinar/app/pages/main_page/home_page/assignments_page/assignments_page.dart';
+import 'package:webinar/app/pages/main_page/home_page/assignments_page/assignment_overview_page.dart';
+import 'package:webinar/app/services/user_service/assignment_service.dart';
+import 'package:webinar/app/models/assignment_model.dart';
 import 'package:webinar/app/pages/main_page/home_page/certificates_page/certificates_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/quizzes_page/quiz_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/forum_page/search_forum_page.dart';
@@ -20,6 +22,7 @@ import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_
 import 'package:webinar/app/services/user_service/forum_service.dart';
 import 'package:webinar/common/enums/error_enum.dart';
 import 'package:webinar/config/styles.dart';
+import 'package:webinar/common/utils/video_duration.dart';
 
 import '../../../../../common/common.dart';
 import '../../../../../common/components.dart';
@@ -28,223 +31,556 @@ import '../../../../../common/utils/date_formater.dart';
 import '../../../../../config/assets.dart';
 import '../../../../../config/colors.dart';
 import '../../../../models/can_model.dart';
-import '../../../../pages/main_page/categories_page/categories_page.dart';
 
 class LearningWidget {
-  static Widget contentPage(List<ContentModel> contents, int courseId, Function setState, Function getNewData) {
-    if (contents.isEmpty) {
-      return const SizedBox();
+  static Future<void> openAssignment(int? assignmentId) async {
+    if (assignmentId == null) {
+      showSnackBar(ErrorEnum.error, 'Assignment is unavailable.');
+      return;
     }
+    final assignment = await AssignmentService.getAssignment(assignmentId);
+    if (assignment == null) {
+      showSnackBar(ErrorEnum.error,
+          'Unable to open this assignment. Check your course access and connection.');
+      return;
+    }
+    await nextRoute(AssignmentOverviewPage.pageName,
+        arguments: [assignment, true]);
+  }
 
-    String iconType(ContentItem item) {
-      switch (item.type) {
-        case 'quiz':
-          return AppAssets.shieldSvg;
+  // Curriculum presentation shared by the Learning screen. Volume is not
+  // meaningful lesson metadata, so lessons use an explicit content-type label.
+  static bool isVideo(ContentItem item) {
+    if (item.type != 'file') return false;
+    final storage = (item.storage ?? '').toLowerCase().trim();
+    final type = (item.fileType ?? '').toLowerCase().trim();
+    return storage == 'youtube' ||
+        storage == 'vimeo' ||
+        const <String>[
+          'mp4',
+          'mkv',
+          'avi',
+          'mov',
+          'wmv',
+          'avchd',
+          'flv',
+          'f4v',
+          'swf',
+          'mpeg-2',
+          'webm',
+          'video'
+        ].contains(type);
+  }
 
-        case 'text_lesson':
-        case 'assignment':
-          return AppAssets.documentSvg;
+  static String? videoSummary(Iterable<ContentItem> items) =>
+      VideoDuration.summary(items.where(isVideo).map((item) =>
+          VideoDuration.resolve(
+              VideoDuration.regularKey(item.id, item.createdAt),
+              item.videoDurationSeconds)));
 
-        case 'file':
-          return item.downloadable == 1 ? AppAssets.paperDownloadSvg : AppAssets.videoSvg;
+  static IconData curriculumIcon(ContentItem item) {
+    switch (item.type) {
+      case 'assignment':
+        return Icons.assignment_turned_in_outlined;
+      case 'text_lesson':
+        return Icons.article_outlined;
+      case 'quiz':
+        return Icons.quiz_outlined;
+      case 'session':
+        return Icons.videocam_outlined;
+      case 'file':
+        final extension = (item.fileType ?? '').toLowerCase().trim();
+        if (extension == 'pdf') return Icons.picture_as_pdf_outlined;
+        if (<String>['jpg', 'jpeg', 'png', 'webp', 'gif'].contains(extension)) {
+          return Icons.image_outlined;
+        }
+        if (<String>['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip']
+            .contains(extension)) {
+          return Icons.insert_drive_file_outlined;
+        }
+        return isVideo(item)
+            ? Icons.play_circle_outline_rounded
+            : Icons.insert_drive_file_outlined;
+      default:
+        return Icons.menu_book_outlined;
+    }
+  }
 
-        default:
-          return AppAssets.videoSvg;
+  static String curriculumLabel(ContentItem item, {bool showDuration = false}) {
+    switch (item.type) {
+      case 'assignment':
+        return 'Assignment · View & submit';
+      case 'text_lesson':
+        return 'Reading lesson';
+      case 'quiz':
+        return 'Quiz · ${item.questionCount ?? 0} questions';
+      case 'session':
+        return 'Live session';
+      case 'file':
+        final extension = (item.fileType ?? '').toLowerCase().trim();
+        if (extension == 'pdf') return 'PDF resource';
+        if (<String>['jpg', 'jpeg', 'png', 'webp', 'gif'].contains(extension)) {
+          return 'Image resource';
+        }
+        if (<String>['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'zip']
+            .contains(extension)) {
+          return 'Downloadable resource';
+        }
+        if (isVideo(item)) {
+          if (!showDuration) return 'Video lesson';
+          final seconds = VideoDuration.resolve(
+              VideoDuration.regularKey(item.id, item.createdAt),
+              item.videoDurationSeconds);
+          return seconds == null
+              ? 'Video lesson'
+              : 'Video lesson · ${VideoDuration.format(seconds)}';
+        }
+        return 'Course resource';
+      default:
+        return 'Course content';
+    }
+  }
+
+  static Color curriculumColor(ContentItem item) {
+    switch (item.type) {
+      case 'assignment':
+        return const Color(0xFF6B49BC);
+      case 'text_lesson':
+        return const Color(0xFFCE7B20);
+      case 'quiz':
+        return const Color(0xFF07948C);
+      case 'session':
+        return const Color(0xFF3369D1);
+      case 'file':
+        return const Color(0xFF179567);
+      default:
+        return const Color(0xFF0D3CCF);
+    }
+  }
+
+  static Widget assignmentsPage(
+      List<ContentModel> chapters, List<AssignmentModel> studentAssignments) {
+    final assignments = <int, String>{};
+    for (final chapter in chapters) {
+      for (final item in chapter.items ?? <ContentItem>[]) {
+        if (item.type == 'assignment' && item.id != null) {
+          assignments[item.id!] = item.title?.trim().isNotEmpty == true
+              ? item.title!
+              : 'Assignment #${item.id}';
+        }
+      }
+    }
+    for (final item in studentAssignments) {
+      if (item.id != null) {
+        assignments[item.id!] = item.title?.trim().isNotEmpty == true
+            ? item.title!
+            : 'Assignment #${item.id}';
       }
     }
 
-    String subTitleType(ContentItem item) {
-      switch (item.type) {
-        case 'quiz':
-          return '${item.questionCount ?? 0} ${appText.questions} | ${item.time ?? 0} ${appText.min}';
-        case 'text_lesson':
-          return item.summary ?? '';
-        case 'file':
-          return item.volume ?? '';
-        case 'session':
-          return "${timeStampToDate((item.date ?? 0) * 1000)} | ${DateTime.fromMillisecondsSinceEpoch((item.date ?? 0) * 1000).toString().split(' ').last.substring(0, 5)}";
-        default:
-          return item.volume ?? '';
-      }
+    if (assignments.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(Icons.assignment_outlined,
+                  color: Color(0xFF8998B5), size: 48),
+              SizedBox(height: 16),
+              Text('No assignments yet',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              SizedBox(height: 6),
+              Text('Assignments published for this course will appear here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF74809A), height: 1.4)),
+            ],
+          ),
+        ),
+      );
     }
 
-    Color colorType(ContentItem item) {
-      switch (item.type) {
-        case 'quiz':
-          return cyan50;
-
-        case 'text_lesson':
-          return yellow29;
-
-        case 'file':
-          return green50;
-
-        case 'session':
-          return blueFE;
-
-        case 'assignment':
-          return blueA4;
-
-        default:
-          return green50;
-      }
-    }
-
-    int sizeType(ContentItem item) {
-      switch (item.type) {
-        case 'quiz':
-          return 24;
-
-        case 'text_lesson':
-          return 20;
-
-        case 'file':
-          return item.downloadable == 1 ? 24 : 18;
-
-        case 'session':
-          return 18;
-
-        case 'assignment':
-          return 22;
-
-        default:
-          return 24;
-      }
-    }
-
-    return SingleChildScrollView(
+    return ListView(
       physics: const BouncingScrollPhysics(),
-      padding: padding(),
-      child: Column(
-        children: [
-          space(8),
-
-          // filesChapters
-          ...List.generate(contents.length, (index) {
-            return Container(
-              width: getSize().width,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: borderRadius(radius: 15)),
-              clipBehavior: Clip.none,
-              child: Column(
-                children: [
-                  // chapters
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        // showing total contents[index].items?.length to contents[index].topicsCount on 19-12-2025
-                        // child: horizontalChapterItem(green77(), AppAssets.categorySvg, contents[index].title ?? '', '${contents[index].items?.length ?? 0} ${appText.lessons}', () {
-                        child: horizontalChapterItem(green77(), AppAssets.categorySvg, contents[index].title ?? '', '${contents[index].topicsCount ?? 0} ${appText.lessons}', () {
-                          contents[index].isOpen = !(contents[index].isOpen);
-                          setState();
-                        }, transparentColor: true, isFixWidth: true, iconColor: Colors.white),
-                      ),
-                      space(0, width: 12),
-                      SvgPicture.asset(
-                        (contents[index].isOpen) ? AppAssets.arrowUpSvg : AppAssets.arrowDownSvg,
-                      ),
-                      space(0, width: 12),
-                    ],
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+          child: Row(
+            children: <Widget>[
+              const Text('Your assignments',
+                  style: TextStyle(
+                      color: Color(0xFF182642),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700)),
+              const Spacer(),
+              Text('${assignments.length} total',
+                  style: const TextStyle(color: Color(0xFF74809A))),
+            ],
+          ),
+        ),
+        ...assignments.entries.map((entry) => Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFE6EBF4)),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(
+                      color: Color(0x080E2550),
+                      blurRadius: 16,
+                      offset: Offset(0, 5)),
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () => openAssignment(entry.key),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: <Widget>[
+                        Container(
+                          width: 50,
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0EAFE),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(Icons.assignment_turned_in_outlined,
+                              size: 25, color: Color(0xFF6B49BC)),
+                        ),
+                        const SizedBox(width: 13),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(entry.value,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF182642),
+                                  )),
+                              const SizedBox(height: 5),
+                              const Text('View instructions & submit',
+                                  style: TextStyle(
+                                      fontSize: 12, color: Color(0xFF74809A))),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.chevron_right_rounded,
+                            color: Color(0xFF8795AD)),
+                      ],
+                    ),
                   ),
+                ),
+              ),
+            )),
+      ],
+    );
+  }
 
-                  // items
-                  AnimatedCrossFade(
-                      firstChild: SizedBox(width: getSize().width),
-                      secondChild: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          // vertical dash
-                          PositionedDirectional(
-                            start: 40,
-                            top: 25,
-                            bottom: 35,
-                            child: CustomPaint(
-                              size: const Size(.5, double.infinity),
-                              painter: DashedLineVerticalPainter(),
-                              child: const SizedBox(),
+  static Future<void> openLesson(List<ContentModel> contents, int courseId,
+      int chapterIndex, int lessonIndex, Function getNewData,
+      {bool previewOnly = false}) async {
+    final chapter = contents[chapterIndex];
+    final item = chapter.items![lessonIndex];
+    if (previewOnly &&
+        (item.accessibility != 'free' ||
+            item.can?.view != true ||
+            item.type == 'assignment' ||
+            item.type == 'quiz')) {
+      closeSnackBar();
+      showSnackBar(
+          ErrorEnum.alert, 'Enroll in this course to unlock this lesson.');
+      return;
+    }
+    // Retain the original sequential-access restrictions for each chapter.
+    for (var previousChapter = 0;
+        previousChapter < chapterIndex;
+        previousChapter++) {
+      if (contents[previousChapter].checkAllContentsPass == 1) {
+        for (final previousItem
+            in contents[previousChapter].items ?? <ContentItem>[]) {
+          if (previousItem.authHasRead == false) {
+            closeSnackBar();
+            showSnackBar(ErrorEnum.error, appText.accessDenied,
+                desc: appText.accessDeniedDesc);
+            return;
+          }
+        }
+      }
+    }
+    if (item.type == 'assignment') {
+      await openAssignment(item.id);
+      getNewData();
+    } else if (item.type == 'quiz') {
+      await QuizService.openCourseQuiz(item.id);
+      getNewData();
+    } else {
+      final previousLink =
+          lessonIndex > 0 ? chapter.items![lessonIndex - 1].link : null;
+      await nextRoute(SingleContentPage.pageName, arguments: [
+        item,
+        courseId,
+        previousLink,
+        previewOnly ? 0 : lessonIndex,
+        previewOnly ? <ContentItem>[item] : chapter.items!,
+      ]);
+      getNewData();
+    }
+  }
+
+  static Widget contentPage(List<ContentModel> contents, int courseId,
+      Function setState, Function getNewData,
+      {bool previewOnly = false}) {
+    if (contents.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(28),
+          child: Text('No lessons have been published yet.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF74809A))),
+        ),
+      );
+    }
+
+    final totalLessons = contents.fold<int>(
+        0, (total, chapter) => total + (chapter.items?.length ?? 0));
+    final courseVideoSummary = videoSummary(
+        contents.expand((chapter) => chapter.items ?? <ContentItem>[]));
+
+    return ListView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 30),
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+          child: Row(
+            children: <Widget>[
+              const Text('Course curriculum',
+                  style: TextStyle(
+                      color: Color(0xFF182642),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700)),
+              const Spacer(),
+              Text('$totalLessons items',
+                  style:
+                      const TextStyle(fontSize: 13, color: Color(0xFF74809A))),
+            ],
+          ),
+        ),
+        if (courseVideoSummary != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+            child: Row(children: [
+              const Icon(Icons.schedule_outlined,
+                  size: 18, color: Color(0xFF0D3CCF)),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(courseVideoSummary,
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF182642)))),
+            ]),
+          ),
+        ...List<Widget>.generate(contents.length, (index) {
+          final chapter = contents[index];
+          final items = chapter.items ?? <ContentItem>[];
+          final completed =
+              items.where((item) => item.authHasRead == true).length;
+          final chapterVideoSummary = videoSummary(items);
+          return Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFE6EBF4)),
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                    color: Color(0x080E2550),
+                    blurRadius: 18,
+                    offset: Offset(0, 5)),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () {
+                      chapter.isOpen = !chapter.isOpen;
+                      setState();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 46,
+                            height: 46,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEDF2FF),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Text('${index + 1}'.padLeft(2, '0'),
+                                style: const TextStyle(
+                                    color: Color(0xFF0D3CCF),
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800)),
+                          ),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(chapter.title ?? 'Chapter ${index + 1}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      height: 1.3,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF182642),
+                                    )),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '${items.length} ${items.length == 1 ? 'item' : 'items'}'
+                                  '${completed > 0 ? '  ·  $completed completed' : ''}',
+                                  style: const TextStyle(
+                                      fontSize: 12, color: Color(0xFF74809A)),
+                                ),
+                                if (chapterVideoSummary != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(chapterVideoSummary,
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFF0D3CCF))),
+                                ],
+                              ],
                             ),
                           ),
-
-                          // content
-                          Column(
-                            children: [
-                              ...List.generate(contents[index].items?.length ?? 0, (i) {
-                                return horizontalChapterItem(
-                                    colorType(contents[index].items![i]),
-                                    iconType(contents[index].items![i]),
-                                    contents[index].items?[i].title ?? '',
-                                    subTitleType(contents[index].items![i]),
-                                        () async {
-                                  for (var i = 0; i < index; i++) {
-                                    if (contents[i].checkAllContentsPass == 1) {
-                                      for (var j = 0; j < (contents[i].items?.length ?? 0); j++) {
-                                        if (contents[i].items?[j].authHasRead == false) {
-                                          closeSnackBar();
-                                          showSnackBar(ErrorEnum.error, appText.accessDenied, desc: appText.accessDeniedDesc);
-                                          return;
-                                        }
-                                      }
-                                    }
-                                  }
-
-                                  if (contents[index].checkAllContentsPass == 1) {}
-
-                                  if (contents[index].items![i].type == 'assignment') {
-                                    int previousIndex = i - 1;
-                                    String? previousLink;
-
-                                    if (previousIndex >= 0) {
-                                      previousLink = contents[index].items![previousIndex].link;
-                                    }
-                                    await nextRoute(AssignmentsPage.pageName, arguments: [
-                                      contents[index].items![i],
-                                      courseId,
-                                      previousLink,
-                                      i,
-                                      contents[index].items!,
-                                    ]);
-                                  } else if (contents[index].items![i].type == 'quiz') {
-                                    await QuizService.openCourseQuiz(contents[index].items![i].id);
-                                    getNewData();
-                                  } else {
-                                    int previousIndex = i - 1;
-                                    String? previousLink;
-
-                                    if (previousIndex >= 0) {
-                                      previousLink = contents[index].items![previousIndex].link;
-                                    }
-
-                                    await nextRoute(SingleContentPage.pageName, arguments: [
-                                      contents[index].items![i],
-                                      courseId,
-                                      previousLink,
-                                      i,
-                                      contents[index].items!,
-                                    ]);
-
-                                    getNewData();
-                                  }
-                                },
-                                    height: sizeType(contents[index].items![i]).toDouble(),
-                                    transparentColor: true,
-                                    isFixWidth: true
-                                );
-                              }),
-                            ],
+                          const SizedBox(width: 8),
+                          AnimatedRotation(
+                            duration: const Duration(milliseconds: 220),
+                            turns: chapter.isOpen ? .5 : 0,
+                            child: const Icon(Icons.keyboard_arrow_down_rounded,
+                                color: Color(0xFF536581)),
                           ),
                         ],
                       ),
-                      crossFadeState: (contents[index].isOpen) ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-                      duration: const Duration(milliseconds: 300)),
-                ],
-              ),
-            );
-          }),
-
-          space(12),
-        ],
-      ),
+                    ),
+                  ),
+                ),
+                AnimatedCrossFade(
+                  firstChild: const SizedBox(width: double.infinity),
+                  secondChild: Column(
+                    children: <Widget>[
+                      const Divider(
+                          height: 1, thickness: 1, color: Color(0xFFF0F2F7)),
+                      if (items.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 22),
+                          child: Text('Lessons coming soon',
+                              style: TextStyle(color: Color(0xFF74809A))),
+                        ),
+                      ...List<Widget>.generate(items.length, (i) {
+                        final item = items[i];
+                        final accent = curriculumColor(item);
+                        final previewLocked = previewOnly &&
+                            (item.accessibility != 'free' ||
+                                item.can?.view != true ||
+                                item.type == 'quiz' ||
+                                item.type == 'assignment');
+                        return Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () => openLesson(
+                                contents, courseId, index, i, getNewData,
+                                previewOnly: previewOnly),
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 13, 16, 13),
+                              child: Row(
+                                children: <Widget>[
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: accent.withValues(alpha: .11),
+                                      borderRadius: BorderRadius.circular(13),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Icon(curriculumIcon(item),
+                                        size: 22, color: accent),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(item.title ?? 'Untitled lesson',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                                fontSize: 14,
+                                                height: 1.35,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF182642))),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                            curriculumLabel(item,
+                                                showDuration: true),
+                                            style: TextStyle(
+                                                fontSize: 12,
+                                                color: accent,
+                                                fontWeight: FontWeight.w500)),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  previewLocked
+                                      ? const Icon(Icons.lock_outline_rounded,
+                                          size: 21, color: Color(0xFFA1ACBF))
+                                      : item.authHasRead == true
+                                          ? const Icon(
+                                              Icons.check_circle_rounded,
+                                              size: 21,
+                                              color: Color(0xFF179567))
+                                          : const Icon(
+                                              Icons.chevron_right_rounded,
+                                              size: 24,
+                                              color: Color(0xFFA1ACBF)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 3),
+                    ],
+                  ),
+                  crossFadeState: chapter.isOpen
+                      ? CrossFadeState.showSecond
+                      : CrossFadeState.showFirst,
+                  duration: const Duration(milliseconds: 230),
+                  sizeCurve: Curves.easeInOut,
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
     );
   }
 
@@ -256,8 +592,14 @@ class LearningWidget {
         children: [
           space(8),
           ...List.generate(courseData!.quizzes.length, (i) {
-            return horizontalChapterItem(green77(), AppAssets.shieldSvg, courseData.quizzes[i].title ?? '', '${courseData.quizzes[i].questionCount} ${appText.questions} | ${courseData.quizzes[i].time} ${appText.min}', () {
-              nextRoute(QuizPage.pageName, arguments: [courseData.quizzes[i].id]);
+            return horizontalChapterItem(
+                green77(),
+                AppAssets.shieldSvg,
+                courseData.quizzes[i].title ?? '',
+                '${courseData.quizzes[i].questionCount} ${appText.questions} | ${courseData.quizzes[i].time} ${appText.min}',
+                () {
+              nextRoute(QuizPage.pageName,
+                  arguments: [courseData.quizzes[i].id]);
             }, isFixWidth: true);
           })
         ],
@@ -273,7 +615,12 @@ class LearningWidget {
         children: [
           space(8),
           ...List.generate(courseData!.certificates.length, (i) {
-            return horizontalChapterItem(orange50, AppAssets.certificates2Svg, courseData.certificates[i].title ?? '', timeStampToDate((courseData.certificates[i].createdAt ?? 0) * 1000), () {
+            return horizontalChapterItem(
+                orange50,
+                AppAssets.certificates2Svg,
+                courseData.certificates[i].title ?? '',
+                timeStampToDate(
+                    (courseData.certificates[i].createdAt ?? 0) * 1000), () {
               nextRoute(CertificatesPage.pageName);
             }, isFixWidth: true);
           }),
@@ -350,7 +697,8 @@ class LearningWidget {
     );
   }
 
-  static Widget forum(ForumModel? forumData, Function(int index) changeState, Function onRefreshData) {
+  static Widget forum(ForumModel? forumData, Function(int index) changeState,
+      Function onRefreshData) {
     return RefreshIndicator(
       onRefresh: () async {
         await onRefreshData();
@@ -362,7 +710,8 @@ class LearningWidget {
             ? Center(
                 child: Padding(
                 padding: EdgeInsets.only(top: getSize().height * .2),
-                child: emptyState(AppAssets.commentsEmptyStateSvg, appText.noQuestion, appText.noQuestionDesc),
+                child: emptyState(AppAssets.commentsEmptyStateSvg,
+                    appText.noQuestion, appText.noQuestionDesc),
               ))
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -378,15 +727,45 @@ class LearningWidget {
                       padding: padding(),
                       child: Row(
                         children: [
-                          dashboardInfoBox(orange50, AppAssets.questionmarkSvg, forumData?.questionsCount?.toString() ?? '-', appText.questions, () {}, height: 145),
+                          dashboardInfoBox(
+                              orange50,
+                              AppAssets.questionmarkSvg,
+                              forumData?.questionsCount?.toString() ?? '-',
+                              appText.questions,
+                              () {},
+                              height: 145),
                           space(0, width: 16),
-                          dashboardInfoBox(green50, AppAssets.tickSquareSvg, forumData?.resolvedCount?.toString() ?? '-', appText.resolved, () {}, height: 145),
+                          dashboardInfoBox(
+                              green50,
+                              AppAssets.tickSquareSvg,
+                              forumData?.resolvedCount?.toString() ?? '-',
+                              appText.resolved,
+                              () {},
+                              height: 145),
                           space(0, width: 16),
-                          dashboardInfoBox(blueFE, AppAssets.moreCircleSvg, forumData?.openQuestionsCount?.toString() ?? '-', appText.openQuestions, () {}, height: 145),
+                          dashboardInfoBox(
+                              blueFE,
+                              AppAssets.moreCircleSvg,
+                              forumData?.openQuestionsCount?.toString() ?? '-',
+                              appText.openQuestions,
+                              () {},
+                              height: 145),
                           space(0, width: 16),
-                          dashboardInfoBox(green50, AppAssets.chatMoreSvg, forumData?.commentsCount?.toString() ?? '-', appText.answers, () {}, height: 145),
+                          dashboardInfoBox(
+                              green50,
+                              AppAssets.chatMoreSvg,
+                              forumData?.commentsCount?.toString() ?? '-',
+                              appText.answers,
+                              () {},
+                              height: 145),
                           space(0, width: 16),
-                          dashboardInfoBox(blue64(), AppAssets.provideresSvg, forumData?.activeUsersCount?.toString() ?? '-', appText.activeUsers, () {}, height: 145),
+                          dashboardInfoBox(
+                              blue64(),
+                              AppAssets.provideresSvg,
+                              forumData?.activeUsersCount?.toString() ?? '-',
+                              appText.activeUsers,
+                              () {},
+                              height: 145),
                         ],
                       ),
                     ),
@@ -401,8 +780,10 @@ class LearningWidget {
                         padding: padding(),
                         child: Column(
                           children: [
-                            ...List.generate(forumData?.forums?.length ?? 0, (index) {
-                              return forumQuestionItem(forumData!.forums![index], () {
+                            ...List.generate(forumData?.forums?.length ?? 0,
+                                (index) {
+                              return forumQuestionItem(
+                                  forumData!.forums![index], () {
                                 changeState(index);
                               });
                             }),
@@ -487,7 +868,13 @@ class LearningWidget {
 
           space(16),
 
-          button(onTap: backRoute, width: getSize().width, height: 52, text: appText.close, bgColor: green77(), textColor: Colors.white),
+          button(
+              onTap: backRoute,
+              width: getSize().width,
+              height: 52,
+              text: appText.close,
+              bgColor: green77(),
+              textColor: Colors.white),
 
           space(26),
         ],
@@ -512,13 +899,15 @@ class LearningWidget {
                 style: style16Bold(),
               ),
               space(16),
-              input(searchController, searchNode, appText.search, isBorder: true, iconPathLeft: AppAssets.searchSvg),
+              input(searchController, searchNode, appText.search,
+                  isBorder: true, iconPathLeft: AppAssets.searchSvg),
               space(24),
               button(
                   onTap: () {
                     if (searchController.text.trim().isNotEmpty) {
                       backRoute();
-                      nextRoute(SearchForumPage.pageName, arguments: [searchController.text.trim(), courseId]);
+                      nextRoute(SearchForumPage.pageName,
+                          arguments: [searchController.text.trim(), courseId]);
                     }
                   },
                   width: getSize().width,
@@ -534,7 +923,8 @@ class LearningWidget {
     ));
   }
 
-  static Future forumOptionSheet(Can can, bool isPin, Function onTapPin, Function onTapMarkAsResolved, Function onTapEdit) async {
+  static Future forumOptionSheet(Can can, bool isPin, Function onTapPin,
+      Function onTapMarkAsResolved, Function onTapEdit) async {
     return await baseBottomSheet(child: Builder(
       builder: (context) {
         return Padding(
@@ -558,7 +948,9 @@ class LearningWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SvgPicture.asset(AppAssets.bookmarkLineSvg, colorFilter: const ColorFilter.mode(Colors.black, BlendMode.srcIn)),
+                      SvgPicture.asset(AppAssets.bookmarkLineSvg,
+                          colorFilter: const ColorFilter.mode(
+                              Colors.black, BlendMode.srcIn)),
                       space(0, width: 8),
                       Text(
                         isPin ? appText.unpin : appText.pin,
@@ -580,7 +972,9 @@ class LearningWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SvgPicture.asset(AppAssets.tickLineSvg, colorFilter: const ColorFilter.mode(Colors.black, BlendMode.srcIn)),
+                      SvgPicture.asset(AppAssets.tickLineSvg,
+                          colorFilter: const ColorFilter.mode(
+                              Colors.black, BlendMode.srcIn)),
                       space(0, width: 8),
                       Text(
                         appText.markAsResolved,
@@ -602,7 +996,9 @@ class LearningWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SvgPicture.asset(AppAssets.editSvg, colorFilter: const ColorFilter.mode(Colors.black, BlendMode.srcIn)),
+                      SvgPicture.asset(AppAssets.editSvg,
+                          colorFilter: const ColorFilter.mode(
+                              Colors.black, BlendMode.srcIn)),
                       space(0, width: 8),
                       Text(
                         appText.edit,
@@ -645,7 +1041,8 @@ class LearningWidget {
                   style: style16Bold(),
                 ),
                 space(16),
-                input(titleController, titleNode, appText.title, isBorder: true, iconPathLeft: AppAssets.profileSvg),
+                input(titleController, titleNode, appText.title,
+                    isBorder: true, iconPathLeft: AppAssets.profileSvg),
                 space(12),
                 descriptionInput(
                   descController,
@@ -658,14 +1055,20 @@ class LearningWidget {
                   children: [
                     button(
                         onTap: () async {
-                          final imagePicker.ImagePicker picker = imagePicker.ImagePicker();
-                          final imagePicker.XFile? image = await picker.pickImage(source: imagePicker.ImageSource.gallery);
+                          final imagePicker.ImagePicker picker =
+                              imagePicker.ImagePicker();
+                          final imagePicker.XFile? image =
+                              await picker.pickImage(
+                                  source: imagePicker.ImageSource.gallery);
 
                           if (image != null) {
-                            Directory appDocDir = await getApplicationDocumentsDirectory();
-                            String address = '${appDocDir.path}/${DateTime.now().millisecond}.jpg';
+                            Directory appDocDir =
+                                await getApplicationDocumentsDirectory();
+                            String address =
+                                '${appDocDir.path}/${DateTime.now().millisecond}.jpg';
 
-                            var result = await FlutterImageCompress.compressAndGetFile(
+                            var result =
+                                await FlutterImageCompress.compressAndGetFile(
                               File(image.path).path,
                               address,
                               quality: 75,
@@ -686,12 +1089,17 @@ class LearningWidget {
                     Expanded(
                         child: button(
                             onTap: () async {
-                              if (titleController.text.trim().isNotEmpty && descController.text.trim().isNotEmpty) {
+                              if (titleController.text.trim().isNotEmpty &&
+                                  descController.text.trim().isNotEmpty) {
                                 state(() {
                                   isLoading = true;
                                 });
 
-                                bool res = await ForumService.newQuestion(courseId, titleController.text.trim(), descController.text.trim(), attachment);
+                                bool res = await ForumService.newQuestion(
+                                    courseId,
+                                    titleController.text.trim(),
+                                    descController.text.trim(),
+                                    attachment);
 
                                 if (res) {
                                   backRoute(arguments: true);
@@ -719,7 +1127,8 @@ class LearningWidget {
     ));
   }
 
-  static Future forumReplaySheet(Forums? question, {bool isEdit = false, ForumAnswerModel? answer}) async {
+  static Future forumReplaySheet(Forums? question,
+      {bool isEdit = false, ForumAnswerModel? answer}) async {
     TextEditingController descController = TextEditingController();
     FocusNode descNode = FocusNode();
 
@@ -756,7 +1165,8 @@ class LearningWidget {
                         isLoading = true;
                         state(() {});
 
-                        bool res = await ForumService.updateAnswer(answer!.id!, descController.text.trim());
+                        bool res = await ForumService.updateAnswer(
+                            answer!.id!, descController.text.trim());
 
                         isLoading = false;
                         state(() {});
@@ -768,7 +1178,8 @@ class LearningWidget {
                         isLoading = true;
                         state(() {});
 
-                        bool res = await ForumService.setAnswer(question!.id!, descController.text.trim());
+                        bool res = await ForumService.setAnswer(
+                            question!.id!, descController.text.trim());
 
                         isLoading = false;
                         state(() {});

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:persian_number_utility/persian_number_utility.dart';
 import 'package:webinar/app/pages/main_page/home_page/assignments_page/submissions_page.dart';
 import 'package:webinar/app/services/user_service/assignment_service.dart';
+import 'package:webinar/app/widgets/main_widget/assignment_widget/assignment_attachment_actions.dart';
 import 'package:webinar/common/common.dart';
 import 'package:webinar/common/components.dart';
 import 'package:webinar/common/utils/app_text.dart';
@@ -50,7 +51,7 @@ class _AssignmentOverviewPageState extends State<AssignmentOverviewPage> {
   getStudents() async {
 
     students = await AssignmentService.getStudents(assignment!.id!);
-
+    if (!mounted) return;
     setState(() {});
   }
 
@@ -184,7 +185,7 @@ class _AssignmentOverviewPageState extends State<AssignmentOverviewPage> {
                                 if(isMyAssignment)...{ // 3
                                   SingleCourseWidget.courseStatus(
                                     appText.firstSubmission, 
-                                    timeStampToDateHour((assignment?.firstSubmission ?? 0) * 1000), 
+                                    (assignment?.firstSubmission ?? 0) > 0 ? timeStampToDateHour(assignment!.firstSubmission! * 1000) : 'Not submitted', 
                                     AppAssets.calendarSvg,
                                     width: (getSize().width * .5) - 42,
                                   ),
@@ -202,7 +203,7 @@ class _AssignmentOverviewPageState extends State<AssignmentOverviewPage> {
                                 if(isMyAssignment)...{ // 4
                                   SingleCourseWidget.courseStatus(
                                     appText.lastSubmission, 
-                                    timeStampToDateHour((assignment?.lastSubmission ?? 0) * 1000), 
+                                    (assignment?.lastSubmission ?? 0) > 0 ? timeStampToDateHour(assignment!.lastSubmission! * 1000) : 'Not submitted', 
                                     AppAssets.calendarSvg,
                                     width: (getSize().width * .5) - 42,
                                   ),
@@ -241,7 +242,7 @@ class _AssignmentOverviewPageState extends State<AssignmentOverviewPage> {
                                 
                                 SingleCourseWidget.courseStatus( // 7
                                   appText.status, 
-                                  isMyAssignment ? assignment?.userStatus?.toString() ?? '-' : assignment?.status?.toString() ?? '-', 
+                                  isMyAssignment ? (assignment?.userStatus == 'not_submitted' ? 'Not submitted' : (assignment?.userStatus ?? '-').replaceAll('_', ' ')) : (assignment?.status ?? '-').replaceAll('_', ' '), 
                                   AppAssets.chartSvg,
                                   width: (getSize().width * .5) - 42,
                                 ),
@@ -321,31 +322,61 @@ class _AssignmentOverviewPageState extends State<AssignmentOverviewPage> {
             
                     space(16),
             
-                    SizedBox(
-                      width: getSize().width,
-                      child: SingleChildScrollView(
-                        physics: const BouncingScrollPhysics(),
-                        padding: padding(),
-                        scrollDirection: Axis.horizontal,
-            
-                        child: Row(
-                          children: List.generate(assignment?.attachments?.length ?? 0, (index) {
-                            return horizontalChapterItem(
-                              greyF8, 
-                              AppAssets.paperDownloadSvg, 
-                              assignment?.attachments?[index].title ?? '', 
-                              assignment?.attachments?[index].size ?? '', 
-                              (){
-                                downloadSheet(assignment!.attachments![index].url!, assignment!.attachments![index].url!.split('/').last);
-                              },
-                              iconColor: greyB2
-                            );
-                          }),
-                        ),
-                      ),
+                    Padding(
+                      padding: padding(),
+                      child: (assignment?.attachments?.isEmpty ?? true)
+                          ? const Text('No assignment files have been attached.')
+                          : Column(
+                              children: [
+                                ...?assignment?.attachments?.map((attachment) {
+                                  final link = attachment.url?.trim() ?? '';
+                                  final fileName = attachment.title?.trim().isNotEmpty == true
+                                      ? attachment.title!.trim()
+                                      : (Uri.tryParse(link)?.pathSegments.lastOrNull ?? 'Attachment');
+                                  return Card(
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.attach_file, color: Color(0xFF1746CE)),
+                                              const SizedBox(width: 8),
+                                              Expanded(child: Text(fileName,
+                                                  maxLines: 3, style: const TextStyle(fontWeight: FontWeight.w600))),
+                                            ],
+                                          ),
+                                          if ((attachment.size ?? '').isNotEmpty)
+                                            Text(attachment.size!, style: const TextStyle(color: Colors.grey)),
+                                          const SizedBox(height: 8),
+                                          Wrap(
+                                            spacing: 10,
+                                            children: [
+                                              OutlinedButton.icon(
+                                                onPressed: link.isEmpty ? null : () =>
+                                                    AssignmentAttachmentActions.open(context, link, fileName),
+                                                icon: const Icon(Icons.visibility_outlined, size: 18),
+                                                label: const Text('View'),
+                                              ),
+                                              FilledButton.icon(
+                                                onPressed: link.isEmpty ? null : () =>
+                                                    AssignmentAttachmentActions.open(context, link, fileName, save: true),
+                                                icon: const Icon(Icons.download_outlined, size: 18),
+                                                label: const Text('Download'),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ],
+                            ),
                     ),
-            
-            
+
                     space(150),
                     
             
@@ -387,7 +418,7 @@ class _AssignmentOverviewPageState extends State<AssignmentOverviewPage> {
                   },
                   width: getSize().width, 
                   height: 52, 
-                  text: isMyAssignment ? appText.viewAssignment : appText.reviewSubmissions, 
+                  text: isMyAssignment ? 'View / Submit Assignment' : appText.reviewSubmissions, 
                   bgColor: green77(), 
                   textColor: Colors.white
                 ),

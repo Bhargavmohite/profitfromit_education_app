@@ -1,4 +1,5 @@
 import 'package:webinar/config/assets.dart';
+import 'package:webinar/common/utils/video_duration.dart';
 import 'package:webinar/app/widgets/main_widget/home_widget/home_widget.dart';
 import 'package:easebuzz_flutter/easebuzz_flutter.dart';
 import 'dart:convert';
@@ -20,6 +21,23 @@ const _navy = Color(0xFF101C35);
 const _bg = Color(0xFFF4F6FA);
 String _text(dynamic v) => v?.toString() ?? '';
 List _list(dynamic v) => v is List ? v : [];
+
+String? _certifiedDurationKey(dynamic lesson) =>
+    VideoDuration.certifiedKey(lesson['id'], lesson['video']);
+
+int? _certifiedSeconds(dynamic lesson) => VideoDuration.resolve(
+    _certifiedDurationKey(lesson), lesson['video_duration_seconds']);
+
+String? _certifiedVideoSummary(Iterable lessons) => VideoDuration.summary(
+    lessons.where((l) => _text(l['video']).trim().isNotEmpty)
+        .map<int?>(_certifiedSeconds));
+
+String? _certifiedVideoLabel(dynamic lesson) {
+  if (_text(lesson['video']).trim().isEmpty) return null;
+  final seconds = _certifiedSeconds(lesson);
+  return seconds == null ? 'Video lesson'
+      : 'Video lesson · ${VideoDuration.format(seconds)}';
+}
 
 String _examStatus(dynamic result, String fallback) {
   if (result is! Map) return fallback;
@@ -56,7 +74,13 @@ class _Api {
 void _message(BuildContext c, Object e) => ScaffoldMessenger.of(c).showSnackBar(
     SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
 Future<void> _open(BuildContext c, Widget page) async {
-  await Navigator.of(c).push(MaterialPageRoute(builder: (_) => page));
+  // Use the same static route names as regular courses for activity tracking.
+  final String? name = page is _CertifiedLearningPage ? '/learning-page'
+      : page is _PdfPage && page.authenticated ? '/certificates-details'
+      : page is _LessonPage || page is _PdfPage ? '/single-content'
+      : page is _ExamPage ? '/quiz' : null;
+  await Navigator.of(c).push(MaterialPageRoute(
+      settings: RouteSettings(name: name), builder: (_) => page));
 }
 
 Widget _panel(Widget child) => Card(
@@ -314,13 +338,15 @@ class _DataPageState extends State<_DataPage> {
 }
 
 class CertifiedCourseArguments {
-  const CertifiedCourseArguments(this.id);
+  const CertifiedCourseArguments(this.id, {this.lessonId});
   final String id;
+  final String? lessonId;
 }
 
 class CertifiedCourseDetails extends StatefulWidget {
-  const CertifiedCourseDetails({super.key, required this.id});
+  const CertifiedCourseDetails({super.key, required this.id, this.lessonId});
   final String id;
+  final String? lessonId;
   @override
   State<CertifiedCourseDetails> createState() => _CertifiedCourseDetailsState();
 }
@@ -382,10 +408,12 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
 
   late final TabController tabs;
   late Future<Map<String, dynamic>> future;
+  bool _searchLessonHandled = false;
   @override
   void initState() {
     super.initState();
-    tabs = TabController(length: 4, vsync: this);
+    tabs = TabController(
+        length: 4, vsync: this, initialIndex: widget.lessonId == null ? 0 : 1);
     future = _Api.request('courses/${widget.id}');
   }
 
@@ -410,7 +438,7 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
   @override
   Widget build(BuildContext context) => directionality(
       child: Scaffold(
-          appBar: appbar(title: 'Course Details'),
+          appBar: appbar(title: 'Course Overview'),
           body: FutureBuilder<Map<String, dynamic>>(
               future: future,
               builder: (c, s) {
@@ -429,6 +457,29 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
                 final id = widget.id;
                 final lessons =
                     modules.expand((m) => _list(m['lessons'])).toList();
+                if (widget.lessonId != null && !_searchLessonHandled) {
+                  _searchLessonHandled = true;
+                  final matches =
+                      lessons.where((l) => _text(l['id']) == widget.lessonId);
+                  final selected = matches.isEmpty ? null : matches.first;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+                      return;
+                    }
+                    if (selected != null &&
+                        enrolled &&
+                        _text(selected['video']).isNotEmpty) {
+                      visit(_CertifiedLearningPage(id: id,
+                          lessonId: _text(selected['id'])));
+                    } else {
+                      _message(
+                          context,
+                          !enrolled
+                              ? 'Enroll in this course to unlock this video.'
+                              : 'This video is no longer available.');
+                    }
+                  });
+                }
                 final done =
                     lessons.where((l) => l['completed'] == true).length;
                 final content = <Widget>[
@@ -436,7 +487,7 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
                     _panel(ListTile(
                         leading: const Icon(Icons.picture_as_pdf, color: _blue),
                         title: const Text('Study book'),
-                        onTap: () => visit(_PdfPage(url: _text(d['book']))))),
+                        onTap: () => visit(_CertifiedLearningPage(id: id)))),
                   const Padding(
                       padding: EdgeInsets.symmetric(vertical: 12),
                       child: Text('Course curriculum',
@@ -444,6 +495,9 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
                               fontSize: 21, fontWeight: FontWeight.bold))),
                   for (final m in modules)
                     _panel(ExpansionTile(
+                        initiallyExpanded: widget.lessonId != null &&
+                            _list(m['lessons'])
+                                .any((l) => _text(l['id']) == widget.lessonId),
                         title: Text(_text(m['title']),
                             style:
                                 const TextStyle(fontWeight: FontWeight.bold)),
@@ -461,35 +515,38 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
                                     color: _blue),
                                 title: Text(_text(l['title'])),
                                 onTap: enrolled
-                                    ? () => visit(_LessonPage(
-                                        lesson: Map<String, dynamic>.from(l)))
+                                    ? () => visit(_CertifiedLearningPage(id: id,
+                                        moduleId: _text(m['id'])))
                                     : null),
                           if (enrolled && _text(m['pdf']).isNotEmpty)
                             ListTile(
                                 leading: const Icon(Icons.picture_as_pdf),
                                 title: const Text('Module study material'),
                                 onTap: () =>
-                                    visit(_PdfPage(url: _text(m['pdf'])))),
+                                    visit(_CertifiedLearningPage(id: id, moduleId: _text(m['id'])))),
                           ListTile(
                               leading: const Icon(Icons.quiz_outlined),
                               title: const Text('Module quiz'),
-                              subtitle: Text(_examStatus(m['quiz_result'], m['quiz_ready'] == true
-                                  ? '10 questions'
-                                  : 'Complete lessons to unlock')),
+                              subtitle: Text(_examStatus(
+                                  m['quiz_result'],
+                                  m['quiz_ready'] == true
+                                      ? '10 questions'
+                                      : 'Complete lessons to unlock')),
                               onTap: enrolled && m['quiz_ready'] == true
-                                  ? () => visit(_ExamPage(
-                                      kind: 'quiz', id: m['id'].toString()))
+                                  ? () => visit(_CertifiedLearningPage(id: id, initialTab: 1))
                                   : null)
                         ])),
                   _panel(ListTile(
                       leading:
                           const Icon(Icons.assignment_outlined, color: _blue),
                       title: const Text('Mock test'),
-                      subtitle: Text(_examStatus(d['mock_result'], d['mock_ready'] == true
-                          ? '100 questions'
-                          : 'Pass all module quizzes to unlock')),
+                      subtitle: Text(_examStatus(
+                          d['mock_result'],
+                          d['mock_ready'] == true
+                              ? '100 questions'
+                              : 'Pass all module quizzes to unlock')),
                       onTap: d['mock_ready'] == true
-                          ? () => visit(_ExamPage(kind: 'mock', id: id))
+                          ? () => visit(_CertifiedLearningPage(id: id, initialTab: 1))
                           : null)),
                   _panel(ListTile(
                       leading:
@@ -499,9 +556,7 @@ class _CertifiedCourseDetailsState extends State<CertifiedCourseDetails>
                           ? 'View your certificate'
                           : 'Pass the mock test to unlock'),
                       onTap: d['certificate'] == true
-                          ? () => visit(_PdfPage(
-                              url: _Api.url('certificate/$id'),
-                              authenticated: true))
+                          ? () => visit(_CertifiedLearningPage(id: id, initialTab: 2))
                           : null))
                 ];
                 return Column(children: [
@@ -636,7 +691,7 @@ class _PdfPage extends StatelessWidget {
   final bool authenticated;
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Document')),
+      appBar: AppBar(title: Text(authenticated ? 'Certificate' : 'Course Details')),
       body: authenticated
           ? FutureBuilder<Map<String, String>>(
               future: _Api.headers(),
@@ -649,8 +704,12 @@ class _PdfPage extends StatelessWidget {
 }
 
 class _CertifiedLearningPage extends StatefulWidget {
-  const _CertifiedLearningPage({required this.id});
+  const _CertifiedLearningPage({required this.id, this.moduleId,
+    this.lessonId, this.initialTab = 0});
   final String id;
+  final String? moduleId;
+  final String? lessonId;
+  final int initialTab;
   @override
   State<_CertifiedLearningPage> createState() => _CertifiedLearningPageState();
 }
@@ -660,11 +719,18 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
   late final TabController tabs;
   late Future<Map<String, dynamic>> future;
   final Set<String> expanded = {};
+  bool _incomingLessonHandled = false;
   @override
   void initState() {
     super.initState();
-    tabs = TabController(length: 3, vsync: this);
-    future = _Api.request('courses/${widget.id}');
+    tabs = TabController(length: 3, vsync: this, initialIndex: widget.initialTab);
+    if (widget.moduleId != null) expanded.add(widget.moduleId!);
+    future = _loadCourse();
+  }
+
+  Future<Map<String, dynamic>> _loadCourse() async {
+    await VideoDuration.load();
+    return _Api.request('courses/${widget.id}');
   }
 
   @override
@@ -675,7 +741,7 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
 
   Future<void> refresh() async {
     if (!mounted) return;
-    setState(() => future = _Api.request('courses/${widget.id}'));
+    setState(() => future = _loadCourse());
     try {
       await future;
     } catch (_) {}
@@ -691,6 +757,7 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
     Map<String, dynamic> current = lesson;
     while (mounted) {
       final result = await Navigator.of(context).push<Object>(MaterialPageRoute(
+          settings: const RouteSettings(name: '/single-content'),
           builder: (_) => _LessonPage(lesson: current, sequence: sequence)));
       if (!mounted) return;
       await refresh();
@@ -729,7 +796,7 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
   @override
   Widget build(BuildContext context) => directionality(
       child: Scaffold(
-          appBar: appbar(title: 'Certified Courses'),
+          appBar: appbar(title: 'Course Learning'),
           body: FutureBuilder<Map<String, dynamic>>(
               future: future,
               builder: (c, s) {
@@ -751,6 +818,27 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
                     .expand((m) => _list(m['lessons']))
                     .map((l) => Map<String, dynamic>.from(l))
                     .toList();
+                final courseVideoSummary = _certifiedVideoSummary(lessons);
+                if (widget.lessonId != null && !_incomingLessonHandled) {
+                  _incomingLessonHandled = true;
+                  final matches = lessons.where((l) => _text(l['id']) == widget.lessonId);
+                  final selected = matches.isEmpty ? null : matches.first;
+                  if (selected != null) {
+                    for (final m in modules) {
+                      if (_list(m['lessons']).any((l) => _text(l['id']) == widget.lessonId)) {
+                        expanded.add(_text(m['id']));
+                      }
+                    }
+                  }
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+                    if (selected != null && _text(selected['video']).isNotEmpty) {
+                      openLesson(selected, lessons);
+                    } else {
+                      _message(context, 'This video is no longer available.');
+                    }
+                  });
+                }
                 return Column(children: [
                   tabBar((_) {}, tabs, const [
                     Tab(text: 'Content', height: 32),
@@ -761,6 +849,9 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
                   Expanded(
                       child: TabBarView(controller: tabs, children: [
                     ListView(padding: padding(), children: [
+                      if (courseVideoSummary != null)
+                        _panel(ListTile(leading: const Icon(Icons.schedule_outlined),
+                            title: Text(courseVideoSummary, style: style14Regular()))),
                       if (_text(d['book']).isNotEmpty)
                         _panel(ListTile(
                             title: const Text('Study book'),
@@ -799,6 +890,13 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
                                     color: greyA5),
                                 space(0, width: 12)
                               ]),
+                              if (_certifiedVideoSummary(_list(m['lessons'])) != null)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                                  child: Align(alignment: Alignment.centerLeft,
+                                    child: Text(_certifiedVideoSummary(_list(m['lessons']))!,
+                                        style: style12Regular())),
+                                ),
                               if (expanded.contains(_text(m['id']))) ...[
                                 for (final l in _list(m['lessons']))
                                   ListTile(
@@ -809,6 +907,8 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
                                           color: green77()),
                                       title: Text(_text(l['title']),
                                           style: style14Regular()),
+                                      subtitle: _certifiedVideoLabel(l) == null ? null
+                                          : Text(_certifiedVideoLabel(l)!),
                                       onTap: () => openLesson(
                                           Map<String, dynamic>.from(l),
                                           lessons)),
@@ -828,26 +928,32 @@ class _CertifiedLearningPageState extends State<_CertifiedLearningPage>
                             leading:
                                 Icon(Icons.quiz_outlined, color: green77()),
                             title: Text(_text(m['title'])),
-                            subtitle: Text(_examStatus(m['quiz_result'], m['quiz_ready'] == true
+                            subtitle: Text(_examStatus(
+                                m['quiz_result'],
+                                m['quiz_ready'] == true
                                     ? '10 questions'
                                     : 'Complete lessons to unlock')),
                             onTap: () {
                               if (m['quiz_ready'] == true) {
                                 openExam('quiz', _text(m['id']));
                               } else {
-                                _message(context, 'Complete all lessons in this module to unlock the quiz.');
+                                _message(context,
+                                    'Complete all lessons in this module to unlock the quiz.');
                               }
                             })),
                       _panel(ListTile(
                           title: const Text('Mock test'),
-                          subtitle: Text(_examStatus(d['mock_result'], d['mock_ready'] == true
-                              ? '100 questions'
-                              : 'Pass all module quizzes to unlock')),
+                          subtitle: Text(_examStatus(
+                              d['mock_result'],
+                              d['mock_ready'] == true
+                                  ? '100 questions'
+                                  : 'Pass all module quizzes to unlock')),
                           onTap: () {
                             if (d['mock_ready'] == true) {
                               openExam('mock', widget.id);
                             } else {
-                              _message(context, 'Pass all module quizzes to unlock the mock test.');
+                              _message(context,
+                                  'Pass all module quizzes to unlock the mock test.');
                             }
                           }))
                     ]),
@@ -896,6 +1002,13 @@ class _LessonPageState extends State<_LessonPage> {
             flags: YoutubePlayerFlags(
                 autoPlay: false,
                 startAt: int.tryParse(_text(widget.lesson['position'])) ?? 0));
+        final controller = yt!;
+        final key = _certifiedDurationKey(widget.lesson);
+        controller.addListener(() {
+          if (!mounted || yt != controller) return;
+          final seconds = controller.metadata.duration.inSeconds;
+          if (seconds > 0) VideoDuration.remember(key, seconds);
+        });
       }
     }
   }
@@ -945,7 +1058,9 @@ class _LessonPageState extends State<_LessonPage> {
                 ? VimeoVideoPlayerWidget(_text(widget.lesson['video']),
                     key: ValueKey(
                         'vimeo:${widget.lesson['id']}:${widget.lesson['video']}'),
-                    resumeKey: 'certified:${widget.lesson['id']}')
+                    resumeKey: 'certified:${widget.lesson['id']}',
+                    onDuration: (seconds) => VideoDuration.remember(
+                        _certifiedDurationKey(widget.lesson), seconds))
                 : yt != null
                     ? YoutubePlayer(
                         controller: yt!,
@@ -1027,8 +1142,10 @@ class _ExamPageState extends State<_ExamPage> {
   Future<void> submit(Map<String, dynamic> data) async {
     setState(() => busy = true);
     try {
-      final r = await _Api.request(
-          path, {'token': data['token'], 'answers': answers.isEmpty ? <dynamic>[] : answers});
+      final r = await _Api.request(path, {
+        'token': data['token'],
+        'answers': answers.isEmpty ? <dynamic>[] : answers
+      });
       if (mounted) setState(() => result = r);
     } catch (e) {
       if (mounted) _message(context, e);
@@ -1063,7 +1180,21 @@ class _ExamPageState extends State<_ExamPage> {
                 if (s.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (s.hasError) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [Text(s.error.toString()), FilledButton(onPressed: () => setState(() { answers.clear(); future = _Api.request(path); }), child: const Text('Retry'))])));
+                if (s.hasError) {
+                  return Center(
+                      child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            Text(s.error.toString()),
+                            FilledButton(
+                                onPressed: () => setState(() {
+                                      answers.clear();
+                                      future = _Api.request(path);
+                                    }),
+                                child: const Text('Retry'))
+                          ])));
+                }
                 final data = s.data!;
                 final questions = _list(data['questions']);
                 return ListView(padding: const EdgeInsets.all(16), children: [
@@ -1091,7 +1222,11 @@ class _ExamPageState extends State<_ExamPage> {
                                             answers[q['id'].toString()] = v!))
                             ]))),
                   FilledButton(
-                      onPressed: busy || questions.isEmpty || answers.length != questions.length ? null : () => submit(data),
+                      onPressed: busy ||
+                              questions.isEmpty ||
+                              answers.length != questions.length
+                          ? null
+                          : () => submit(data),
                       child: Text(busy ? 'Submitting…' : 'Submit answers'))
                 ]);
               }));

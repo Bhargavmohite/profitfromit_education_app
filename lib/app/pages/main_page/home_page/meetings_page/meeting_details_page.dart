@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher_string.dart';
+import 'package:url_launcher/url_launcher_string.dart' hide launchUrlString;
+import 'package:webinar/common/utils/safe_url_launcher.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_content_page/web_view_page.dart';
 import 'package:webinar/app/services/user_service/meeting_service.dart';
 import 'package:webinar/app/widgets/main_widget/meetings_widget/meetings_widget.dart';
@@ -373,7 +374,7 @@ class _MeetingDetailsPageState extends State<MeetingDetailsPage> {
                                     'x-locale' : locator<AppLanguage>().currentLanguage.toLowerCase(),
                                   };
 
-                                  launchUrlString(
+                                  safeLaunchUrlString(
                                     details?.meeting?.link ?? '',
                                     webViewConfiguration: WebViewConfiguration(
                                       headers: headers

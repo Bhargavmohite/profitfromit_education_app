@@ -18,6 +18,7 @@ import 'package:webinar/locator.dart';
 
 import '../cart_page/cart_page.dart';
 import '../notification_page.dart';
+import 'reports/client_reports_page.dart';
 
 /// User learning / account dashboard. Market dashboards are separate screens.
 class DashboardPage extends StatefulWidget {
@@ -41,6 +42,7 @@ class _DashboardPageState extends State<DashboardPage> {
   bool isLoading = true;
   bool _loadFailed = false;
   bool _showAllNotices = false;
+  int _reportsRefreshVersion = 0;
 
   @override
   void initState() {
@@ -60,6 +62,7 @@ class _DashboardPageState extends State<DashboardPage> {
           _loadFailed = true;
         }
         isLoading = false;
+        _reportsRefreshVersion++;
       });
     } catch (error) {
       debugPrint('Dashboard load failed: $error');
@@ -153,6 +156,13 @@ class _DashboardPageState extends State<DashboardPage> {
                                   const SizedBox(height: 14),
                                   _statisticsGrid(isInstructor),
                                   const SizedBox(height: 26),
+                                  if (!isInstructor) ...<Widget>[
+                                    ClientReportsSection(
+                                      key: ValueKey(userProvider.profile?.id),
+                                      refreshVersion: _reportsRefreshVersion,
+                                    ),
+                                    const SizedBox(height: 26),
+                                  ],
                                   _sectionHeading(
                                     title: 'Achievements & Rewards',
                                     subtitle: 'Track your progress and points',

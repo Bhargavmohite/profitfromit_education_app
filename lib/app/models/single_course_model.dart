@@ -205,7 +205,7 @@ class SingleCourseModel {
     reviewsCount = json['reviews_count'];
     points = json['points'];
     progress = json['progress'];
-    progressPercent = json['progress_percent'];
+    progressPercent = double.tryParse(json['progress_percent']?.toString() ?? '');
     category = json['category'];
     capacity = json['capacity'];
     support = json['support'];

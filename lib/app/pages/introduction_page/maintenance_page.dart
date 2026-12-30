@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher_string.dart';
+import 'package:webinar/common/utils/safe_url_launcher.dart';
 import 'package:webinar/common/common.dart';
 import 'package:webinar/common/components.dart';
 import 'package:webinar/common/utils/app_text.dart';
@@ -83,7 +83,7 @@ class MmaintenancePageState extends State<MaintenancePage> {
 
               button(
                 onTap: (){
-                  launchUrlString(data?['maintenance_button']?['link'] ?? '');
+                  safeLaunchUrlString(data?['maintenance_button']?['link'] ?? '');
                 }, 
                 width: getSize().width * .4, 
                 height: 52, 

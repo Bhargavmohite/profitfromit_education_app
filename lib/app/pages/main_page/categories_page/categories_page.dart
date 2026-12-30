@@ -35,6 +35,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
   void initState() {
     super.initState();
     Future.wait([getCategoriesData(), getTrendCategoriessData()]).then((value) {
+      if (!mounted) return;
       setState(() {
         isLoading = false;
       });

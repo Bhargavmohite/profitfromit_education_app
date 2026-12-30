@@ -203,11 +203,14 @@ class HomeWidget {
                           child: input(
                             searchController,
                             searchNode,
-                            appText.searchInputDesc,
+                            'Search courses, videos or blogs',
                             height: 50,
+                            fontSize: 13,
                             radius: 15,
                             iconPathLeft: AppAssets.searchSvg,
                             isReadOnly: true,
+                            onTapLeftIcon: () =>
+                                nextRoute(SuggestedSearchPage.pageName),
                             onTap: () => nextRoute(
                               SuggestedSearchPage.pageName,
                             ),

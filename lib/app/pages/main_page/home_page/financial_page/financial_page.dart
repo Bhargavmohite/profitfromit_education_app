@@ -4,7 +4,8 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher_string.dart';
+import 'package:url_launcher/url_launcher_string.dart' hide launchUrlString;
+import 'package:webinar/common/utils/safe_url_launcher.dart';
 import 'package:webinar/app/models/offline_payment_model.dart';
 import 'package:webinar/app/models/payout_model.dart';
 import 'package:webinar/app/models/sales_model.dart';
@@ -209,7 +210,7 @@ class _FinancialPageState extends State<FinancialPage>  with SingleTickerProvide
                           'x-locale' : locator<AppLanguage>().currentLanguage.toLowerCase(),
                         };
 
-                        await launchUrlString(
+                        await safeLaunchUrlString(
                           link,
                           mode: LaunchMode.externalApplication,
                           webViewConfiguration: WebViewConfiguration(

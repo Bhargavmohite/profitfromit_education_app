@@ -21,7 +21,8 @@ class ClassessWidget {
     bool expired = false,
     int? expiredDate,
   }) {
-    final percent = (courseData.progressPercent ?? 0).clamp(0, 100).toInt();
+    final percent = (courseData.progressPercent ?? 0.0).clamp(0.0, 100.0).toDouble();
+    final percentText = percent.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
     final hasProgressData = courseData.progressPercent != null;
     final completed = percent >= 100;
     final started = percent > 0 && !completed;
@@ -241,7 +242,7 @@ class ClassessWidget {
                         ),
                         if (showProgress && hasProgressData && !expired)
                           Text(
-                            '$percent% completed',
+                            '$percentText% completed',
                             style: style12Bold().copyWith(color: _brand),
                           ),
                       ],

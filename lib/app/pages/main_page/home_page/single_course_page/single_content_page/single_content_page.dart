@@ -1,6 +1,7 @@
 // ignore_for_file: body_might_complete_normally_nullable, dead_null_aware_expression, depend_on_referenced_packages, unused_import
 
 import 'dart:io';
+import 'package:webinar/common/utils/video_duration.dart';
 
 import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +11,8 @@ import 'package:webinar/app/services/tts_service/lesson_translation_service.dart
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'package:html/parser.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher_string.dart';
+import 'package:url_launcher/url_launcher_string.dart' hide launchUrlString;
+import 'package:webinar/common/utils/safe_url_launcher.dart';
 import 'package:webinar/app/models/content_model.dart';
 import 'package:webinar/app/models/note_model.dart';
 import 'package:webinar/app/models/single_content_model.dart';
@@ -40,6 +42,7 @@ import '../../../../../../common/utils/utils.dart';
 import '../../../../../../config/assets.dart';
 import '../../../../../widgets/main_widget/home_widget/single_course_widget/course_video_player.dart';
 import '../../../../../widgets/main_widget/home_widget/single_course_widget/single_course_widget.dart';
+import '../../../../../widgets/main_widget/home_widget/single_course_widget/learning_widget.dart';
 
 class SingleContentPage extends StatefulWidget {
   static const String pageName = '/single-content';
@@ -74,7 +77,8 @@ class _SingleContentPageState extends State<SingleContentPage> {
   bool isPlayingText = false;
 
   final FlutterTts flutterTts = FlutterTts();
-  final LessonTranslationService _lessonTranslation = LessonTranslationService();
+  final LessonTranslationService _lessonTranslation =
+      LessonTranslationService();
   LessonSpeechLanguage _speechLanguage = LessonSpeechLanguage.english;
   List<String> _speechChunks = <String>[];
   int _speechChunkIndex = 0;
@@ -107,7 +111,22 @@ class _SingleContentPageState extends State<SingleContentPage> {
       contentListIndex =
           (ModalRoute.of(context)!.settings.arguments as List)[3];
       try {
-        contentList = (ModalRoute.of(context)!.settings.arguments as List)[4];
+        final rawContentList = List<ContentItem>.from(
+          (ModalRoute.of(context)!.settings.arguments as List)[4] as List,
+        );
+        // Keep the raw chapter sequence. Assignment cards are hidden from the
+        // curriculum UI, but Next must still be able to open Assignment
+        // Overview when an assignment follows the current lesson.
+        contentList = rawContentList;
+
+        // Resolve the current item again in case the caller supplied a stale
+        // index.
+        final currentId = content?.id;
+        final resolvedIndex =
+            contentList.indexWhere((item) => item.id == currentId);
+        if (resolvedIndex >= 0) {
+          contentListIndex = resolvedIndex;
+        }
       } catch (_) {
         debugPrint("$tag error in getting list of all content data ========> ");
       }
@@ -116,6 +135,7 @@ class _SingleContentPageState extends State<SingleContentPage> {
       debugPrint("$tag previousContentLink ========> $previousContentLink");
 
       Future.wait([getData(), getPreviousData(), getNote()]).then((value) {
+        if (!mounted) return;
         if (previousContentData != null) {
           if (singleContentData?.checkPreviousParts == 1 &&
               (!(previousContentData?.authHasRead ?? true) ||
@@ -210,7 +230,8 @@ class _SingleContentPageState extends State<SingleContentPage> {
       }
     }
     if (choice == null) {
-      throw StateError('${language.label} speech is not installed on this device. '
+      throw StateError(
+          '${language.label} speech is not installed on this device. '
           'Install the corresponding voice in your phone’s Text-to-Speech settings.');
     }
     return choice;
@@ -288,7 +309,8 @@ class _SingleContentPageState extends State<SingleContentPage> {
         isPlayingText = false;
         _speechPaused = false;
       });
-      _speechMessage('Unable to start ${_speechLanguage.label} narration. $error');
+      _speechMessage(
+          'Unable to start ${_speechLanguage.label} narration. $error');
     }
   }
 
@@ -339,8 +361,417 @@ class _SingleContentPageState extends State<SingleContentPage> {
     await _startNarration();
   }
 
+  // Unified lesson metadata and completion UI for YouTube, Vimeo, files,
+  // videos and text lessons. Volume/publish date are intentionally hidden.
+  static const Color _lessonBlue = Color(0xFF0D3CCF);
+  static const Color _lessonInk = Color(0xFF172541);
+  static const Color _lessonMuted = Color(0xFF72809A);
+
+  bool get _isVideoLesson {
+    if (content?.type != 'file') return false;
+    final storage =
+        (singleContentData?.storage ?? content?.storage ?? '').toLowerCase();
+    final format =
+        (singleContentData?.fileType ?? content?.fileType ?? '').toLowerCase();
+    return storage == 'youtube' ||
+        storage == 'vimeo' ||
+        videoFormats.contains(format);
+  }
+
+  String get _lessonTypeLabel {
+    if (_isVideoLesson) return 'Video lesson';
+    if (content?.type == 'text_lesson') return 'Reading lesson';
+    if (content?.type == 'session') return 'Live session';
+    final format = (singleContentData?.fileType ?? content?.fileType ?? '')
+        .trim()
+        .toUpperCase();
+    return format.isEmpty ? 'Course resource' : '$format resource';
+  }
+
+  IconData get _lessonTypeIcon {
+    if (_isVideoLesson) return Icons.play_circle_outline_rounded;
+    if (content?.type == 'text_lesson') return Icons.article_outlined;
+    if (content?.type == 'session') return Icons.videocam_outlined;
+    if ((singleContentData?.fileType ?? '').toLowerCase() == 'pdf') {
+      return Icons.picture_as_pdf_outlined;
+    }
+    return Icons.insert_drive_file_outlined;
+  }
+
+  Widget _lessonHeading() {
+    final chapterCount = contentList
+        .where((element) =>
+            element.type == 'file' ||
+            element.type == 'text_lesson' ||
+            element.type == 'session')
+        .length;
+    final chapterIndex = contentList
+        .take(contentListIndex + 1)
+        .where((element) =>
+            element.type == 'file' ||
+            element.type == 'text_lesson' ||
+            element.type == 'session')
+        .length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          chapterCount > 0 && chapterIndex > 0
+              ? 'LESSON $chapterIndex OF $chapterCount'
+              : 'COURSE CONTENT',
+          style: const TextStyle(
+              color: _lessonBlue,
+              letterSpacing: 1.2,
+              fontSize: 11,
+              fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        Text(singleContentData?.title ?? content?.title ?? '',
+            style: const TextStyle(
+                color: _lessonInk,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                height: 1.30)),
+      ],
+    );
+  }
+
+  Widget _metadataItem(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+              color: const Color(0xFFE8EEFF),
+              borderRadius: BorderRadius.circular(12)),
+          child: Icon(icon, color: _lessonBlue, size: 21),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    color: _lessonMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500)),
+            const SizedBox(height: 3),
+            Text(value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: _lessonInk,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700)),
+          ],
+        )),
+      ],
+    );
+  }
+
+  Widget _lessonMetadataCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE7ECF5)),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x080D2F76), blurRadius: 18, offset: Offset(0, 5))
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+              child: _metadataItem(_lessonTypeIcon, 'Type', _lessonTypeLabel)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: _metadataItem(
+            content?.downloadable == 1
+                ? Icons.file_download_outlined
+                : Icons.lock_outline_rounded,
+            'Downloadable',
+            content?.downloadable == 1 ? 'Yes' : 'No',
+          )),
+        ],
+      ),
+    );
+  }
+
+  Widget _lessonCompletionCard() {
+    final completed = content?.authHasRead == true;
+    final chapterLessons = contentList
+        .where((item) =>
+            item.type == 'file' ||
+            item.type == 'text_lesson' ||
+            item.type == 'session')
+        .toList();
+    final total = chapterLessons.length;
+    final done =
+        chapterLessons.where((item) => item.authHasRead == true).length;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: completed ? const Color(0xFFF0FAF5) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+            color:
+                completed ? const Color(0xFFC5E9D2) : const Color(0xFFE5EBF5)),
+      ),
+      child: Column(
+        children: [
+          Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: completed
+                    ? const Color(0xFFDAF3E4)
+                    : const Color(0xFFE8EEFF),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                  completed
+                      ? Icons.check_circle_rounded
+                      : Icons.task_alt_rounded,
+                  color: completed ? const Color(0xFF138456) : _lessonBlue),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+                child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    completed
+                        ? 'Lesson completed'
+                        : _isVideoLesson
+                            ? 'Mark video as completed'
+                            : 'I have read this lesson',
+                    style: const TextStyle(
+                        color: _lessonInk,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15)),
+                const SizedBox(height: 3),
+                Text(
+                    _isVideoLesson
+                        ? 'Automatically updates when video ends'
+                        : 'Updates your learning progress',
+                    style: const TextStyle(
+                        color: _lessonMuted, fontSize: 11.5, height: 1.3)),
+              ],
+            )),
+            if (_completionPending)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 11),
+                child: SizedBox(
+                    width: 19,
+                    height: 19,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: _lessonBlue)),
+              )
+            else
+              Switch.adaptive(
+                value: completed,
+                activeColor: const Color(0xFF138456),
+                onChanged: _toggleLessonCompletion,
+              ),
+          ]),
+          if (total > 0) ...[
+            const SizedBox(height: 15),
+            Row(children: [
+              const Text('Chapter lesson progress',
+                  style: TextStyle(color: _lessonMuted, fontSize: 12)),
+              const Spacer(),
+              Text('$done / $total completed',
+                  style: const TextStyle(
+                      color: _lessonInk,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700)),
+            ]),
+            const SizedBox(height: 7),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: LinearProgressIndicator(
+                value: done / total,
+                minHeight: 5,
+                backgroundColor: const Color(0xFFE5EBF5),
+                valueColor: const AlwaysStoppedAnimation<Color>(_lessonBlue),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _textLessonBody() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE7ECF5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(children: [
+            Icon(Icons.menu_book_rounded, size: 18, color: _lessonBlue),
+            SizedBox(width: 8),
+            Text('LESSON MATERIAL',
+                style: TextStyle(
+                    color: _lessonBlue,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .7)),
+          ]),
+          const SizedBox(height: 13),
+          HtmlWidget(
+            singleContentData?.content ?? '',
+            textStyle: const TextStyle(
+                fontSize: 14.5, color: _lessonInk, height: 1.65),
+            customStylesBuilder: (element) {
+              if (element.localName == 'img') {
+                return {
+                  'display': 'block',
+                  'width': '100%',
+                  'max-width': '100%',
+                  'height': 'auto',
+                  'max-height': '320px',
+                  'object-fit': 'contain',
+                  'border-radius': '14px',
+                  'margin': '10px 0',
+                };
+              }
+              return null;
+            },
+            onErrorBuilder: (context, element, error) {
+              debugPrint('Lesson HTML error: $error');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _descriptionCard() {
+    final description = (singleContentData?.description ?? '').trim();
+    if (description.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE7ECF5)),
+      ),
+      child: Text(description,
+          style: const TextStyle(color: _lessonInk, fontSize: 14, height: 1.6)),
+    );
+  }
+
+  Future<void> _markVideoFinished() async {
+    // A video ending must never erase an existing manual completion.
+    if (!mounted ||
+        isDripContent ||
+        _completionPending ||
+        content?.authHasRead == true ||
+        !_isVideoLesson) {
+      return;
+    }
+    await _toggleLessonCompletion(true);
+  }
+
+  bool _completionPending = false;
+
+  String? _learningItemKey(ContentItem item) {
+    final type = (item.type ?? '').toLowerCase();
+    if (type == 'text_lesson' || type == 'text') return 'text_lesson_id';
+    if (type == 'session' || type == 'live_session') return 'session_id';
+
+    // Video, PDF, audio and other uploaded learning materials are stored
+    // as course files even when the UI presents a more specific label.
+    if (type == 'file' ||
+        type == 'video' ||
+        type == 'pdf' ||
+        type == 'audio' ||
+        item.fileType != null) {
+      return 'file_id';
+    }
+    return null;
+  }
+
+  Future<void> _toggleLessonCompletion(bool value) async {
+    final item = content;
+    final course = courseId;
+    // The curriculum item id is the canonical database id used by the
+    // learning-status endpoint. Fall back to the detail id only when needed.
+    final id = item?.id ?? singleContentData?.id;
+    final itemKey = item == null ? null : _learningItemKey(item);
+
+    if (!mounted ||
+        _completionPending ||
+        item == null ||
+        id == null ||
+        itemKey == null ||
+        course == null) {
+      return;
+    }
+
+    final previous = item.authHasRead;
+    setState(() {
+      _completionPending = true;
+      item.authHasRead = value;
+    });
+
+    bool success = false;
+    try {
+      success = await CourseService.toggle(
+        course,
+        itemKey,
+        id.toString(),
+        value,
+      );
+    } finally {
+      if (success) {
+        // Keep both the curriculum row and detail model synchronized so the
+        // progress card updates immediately and stays correct on navigation.
+        item.authHasRead = value;
+        singleContentData?.authHasRead = value;
+      } else {
+        item.authHasRead = previous;
+      }
+
+      _completionPending = false;
+      if (mounted) {
+        setState(() {});
+        if (!success) {
+          final message = CourseService.lastToggleError;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(
+              (message == null || message.trim().isEmpty)
+                  ? 'Could not save lesson progress. Please retry.'
+                  : message,
+            ),
+            behavior: SnackBarBehavior.floating,
+          ));
+        }
+      }
+    }
+  }
+
   Future getNote() async {
-    note = await PersonalNoteService.getNote(content!.id!);
+    final id = content?.id;
+    if (id == null || !mounted) return;
+    final result = await PersonalNoteService.getNote(id);
+    if (!mounted || content?.id != id) return;
+    note = result;
     setState(() {});
     debugPrint("$tag course id ========> ${courseId.toString()}");
     debugPrint("$tag content ========> ${content?.toJson()}");
@@ -352,6 +783,10 @@ class _SingleContentPageState extends State<SingleContentPage> {
     });
     singleContentData =
         await CourseService.getSingleContent(content?.link ?? '');
+    if (!mounted) return;
+    if (singleContentData?.authHasRead != null) {
+      content?.authHasRead = singleContentData!.authHasRead;
+    }
     //debugPrint("content link ==============> ${content?.link}");
     // debugPrint("singleContentData content ==============> ${singleContentData!.content}");
 
@@ -378,9 +813,23 @@ class _SingleContentPageState extends State<SingleContentPage> {
         await CourseService.getSingleContent(previousContentLink!);
   }
 
+  String? get _durationKey => content?.type == 'file'
+      ? VideoDuration.regularKey(content?.id, content?.createdAt)
+      : null;
+
+  ValueChanged<int> _durationCallback() {
+    final key = _durationKey;
+    return (seconds) => VideoDuration.remember(key, seconds);
+  }
+
   void initYouTubePlayer() {
-    String videoId =
-        YoutubePlayer.convertUrlToId(singleContentData!.file.toString()) ?? "";
+    _playerController?.dispose();
+    final videoId =
+        YoutubePlayer.convertUrlToId(singleContentData?.file ?? '') ?? '';
+    if (videoId.isEmpty) {
+      _playerController = null;
+      return;
+    }
     _playerController = YoutubePlayerController(
       initialVideoId: videoId,
       flags: const YoutubePlayerFlags(
@@ -393,6 +842,13 @@ class _SingleContentPageState extends State<SingleContentPage> {
         enableCaption: true,
       ),
     );
+    final controller = _playerController!;
+    final report = _durationCallback();
+    controller.addListener(() {
+      if (!mounted || _playerController != controller) return;
+      final seconds = controller.metadata.duration.inSeconds;
+      if (seconds > 0) report(seconds);
+    });
   }
 
   @override
@@ -405,7 +861,20 @@ class _SingleContentPageState extends State<SingleContentPage> {
     );
   }
 
+  ContentItem? get _nextAssignmentItem {
+    final nextIndex = contentListIndex + 1;
+    if (nextIndex >= 0 && nextIndex < contentList.length) {
+      final nextItem = contentList[nextIndex];
+      if (nextItem.type == 'assignment') {
+        return nextItem;
+      }
+    }
+    return null;
+  }
+
   Widget pageButton({bool showViewButton = true}) {
+    final nextAssignment = _nextAssignmentItem;
+
     return AnimatedPositioned(
         duration: const Duration(milliseconds: 500),
         bottom: 0,
@@ -420,367 +889,401 @@ class _SingleContentPageState extends State<SingleContentPage> {
               ],
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(30))),
-          child: content?.type == 'file'
-              ? Row(
-                  children: [
-                    // download
-                    if (content?.downloadable == 1) ...{
-                      Expanded(
-                        child: button(
-                            onTap: () {
-                              downloadSheet(
-                                  '${Constants.baseUrl}files/${content?.id}/download',
-                                  singleContentData?.file?.split('/').last ??
-                                      '${singleContentData?.title}.${singleContentData?.fileType}');
-                            },
-                            width: getSize().width,
-                            height: 52,
-                            text: appText.download,
-                            bgColor: green77(),
-                            textColor: Colors.white),
-                      ),
-                      if (showViewButton) ...{
-                        space(0, width: 16),
-                      }
-                    },
+          child: nextAssignment != null
+              ? button(
+                  onTap: () async {
+                    await _stopNarration();
+                    await LearningWidget.openAssignment(nextAssignment.id);
+                  },
+                  width: getSize().width,
+                  height: 52,
+                  text: 'View Assignments',
+                  bgColor: green77(),
+                  textColor: Colors.white,
+                  raduis: 15,
+                )
+              : content?.type == 'file'
+                  ? Row(
+                      children: [
+                        // download
+                        if (content?.downloadable == 1) ...{
+                          Expanded(
+                            child: button(
+                                onTap: () {
+                                  downloadSheet(
+                                      '${Constants.baseUrl}files/${content?.id}/download',
+                                      singleContentData?.file
+                                              ?.split('/')
+                                              .last ??
+                                          '${singleContentData?.title}.${singleContentData?.fileType}');
+                                },
+                                width: getSize().width,
+                                height: 52,
+                                text: appText.download,
+                                bgColor: green77(),
+                                textColor: Colors.white),
+                          ),
+                          if (showViewButton) ...{
+                            space(0, width: 16),
+                          }
+                        },
 
-                    // view
-                    if (showViewButton) ...{
-                      Expanded(
-                        child: button(
-                            onTap: () {
-                              // print(singleContentData?.storage);
-                              // print(singleContentData?.fileType);
-                              // print(singleContentData?.downloadLink);
+                        // view
+                        if (showViewButton) ...{
+                          Expanded(
+                            child: button(
+                                onTap: () {
+                                  // print(singleContentData?.storage);
+                                  // print(singleContentData?.fileType);
+                                  // print(singleContentData?.downloadLink);
 
-                              if (singleContentData?.fileType == 'pdf') {
-                                nextRoute(PdfViewerPage.pageName, arguments: [
-                                  singleContentData?.file,
-                                  singleContentData?.title,
-                                ]);
-                                return;
-                              }
+                                  if (singleContentData?.fileType == 'pdf') {
+                                    nextRoute(PdfViewerPage.pageName,
+                                        arguments: [
+                                          singleContentData?.file,
+                                          singleContentData?.title,
+                                        ]);
+                                    return;
+                                  }
 
-                              // String url = '${Constants.baseUrl}panel/files/${singleContentData?.id}';
-                              // print('${Constants.baseUrl}panel/files/${singleContentData?.id}');
+                                  // String url = '${Constants.baseUrl}panel/files/${singleContentData?.id}';
+                                  // print('${Constants.baseUrl}panel/files/${singleContentData?.id}');
 
-                              switch (singleContentData?.storage ?? '') {
-                                case 'upload':
-                                case 'upload_archive':
-                                case 'external_link':
-                                case 'google_drive':
-                                case 'iframe':
-                                case 'secure_host':
-                                  nextRoute(WebViewPage.pageName, arguments: [
-                                    singleContentData?.file,
-                                    singleContentData?.title,
-                                    true,
-                                    LoadRequestMethod.get
-                                  ]);
-                                  return;
-
-                                case 's3':
-                                  {
-                                    if (singleContentData?.fileType !=
-                                        'video') {
+                                  switch (singleContentData?.storage ?? '') {
+                                    case 'upload':
+                                    case 'upload_archive':
+                                    case 'external_link':
+                                    case 'google_drive':
+                                    case 'iframe':
+                                    case 'secure_host':
                                       nextRoute(WebViewPage.pageName,
                                           arguments: [
                                             singleContentData?.file,
                                             singleContentData?.title,
-                                            singleContentData?.fileType == 'pdf'
-                                                ? false
-                                                : true, // if pdf file. Authorization token not be sent
-                                            LoadRequestMethod.get
-                                          ]);
-                                      return;
-                                    }
-                                  }
-
-                                default:
-                              }
-
-                              showSnackBar(
-                                  ErrorEnum.alert, appText.noContentForShow);
-                            },
-                            width: getSize().width,
-                            height: 52,
-                            text: buttonText(singleContentData?.storage ?? '',
-                                singleContentData?.fileType ?? ''),
-                            bgColor: green77(),
-                            textColor: Colors.white),
-                      ),
-                    }
-                  ],
-                )
-              : content?.type == 'text_lesson'
-                  ? Row(
-                      children: [
-                        Expanded(
-                          child: button(
-                            onTap: () async {
-                              await _stopNarration();
-                              if (mounted) backRoute();
-                            },
-                            width: getSize().width,
-                            height: 52,
-                            text: appText.back,
-                            bgColor: green77(),
-                            textColor: Colors.white,
-                          ),
-                        ),
-                        space(0, width: 8),
-                        PopupMenuButton<LessonSpeechLanguage>(
-                          enabled: !isSpeakLoading,
-                          constraints: const BoxConstraints(
-                              minWidth: 220, maxWidth: 290),
-                          onSelected: _selectSpeechLanguage,
-                          itemBuilder: (context) => LessonSpeechLanguage.values
-                              .map((language) => PopupMenuItem(
-                                    value: language,
-                                    child: Row(
-                                      children: [
-                                        if (language == _speechLanguage)
-                                          Icon(Icons.check_rounded,
-                                              color: green77(), size: 19)
-                                        else
-                                          const SizedBox(width: 19),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                language.label,
-                                                style: TextStyle(
-                                                  color: language
-                                                          .supportsOnDeviceNarration
-                                                      ? null
-                                                      : Colors.grey,
-                                                ),
-                                              ),
-                                              if (!language
-                                                  .supportsOnDeviceNarration)
-                                                const Text(
-                                                  'Requires additional support',
-                                                  style: TextStyle(
-                                                    color: Colors.grey,
-                                                    fontSize: 11,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ))
-                              .toList(),
-                          child: Semantics(
-                            button: true,
-                            label: 'Choose read aloud language',
-                            child: Container(
-                              width: 132,
-                              height: 52,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
-                              decoration: BoxDecoration(
-                                border: Border.all(color: green77()),
-                                borderRadius: borderRadius(),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.language_rounded,
-                                      size: 19, color: green77()),
-                                  const SizedBox(width: 5),
-                                  Expanded(
-                                    child: Text(
-                                      _speechLanguage.label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          color: green77(),
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600),
-                                    ),
-                                  ),
-                                  Icon(Icons.arrow_drop_down,
-                                      color: green77(), size: 17),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        space(0, width: 8),
-                        Semantics(
-                          button: true,
-                          label: isPlayingText
-                              ? 'Pause narration'
-                              : (_speechPaused
-                                  ? 'Resume narration'
-                                  : 'Start narration'),
-                          child: GestureDetector(
-                            onTap: isSpeakLoading
-                                ? null
-                                : () async {
-                                    if (isPlayingText) {
-                                      await _pauseNarration();
-                                    } else {
-                                      await _startNarration();
-                                    }
-                                  },
-                            child: Container(
-                              width: 55,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                color: green77(),
-                                borderRadius: borderRadius(),
-                              ),
-                              child: isSpeakLoading
-                                  ? loading(color: Colors.white)
-                                  : Icon(
-                                      isPlayingText
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                      color: Colors.white,
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      // session
-                      children: [
-                        // join
-                        Expanded(
-                            child: button(
-                                onTap: () async {
-                                  if (!(singleContentData?.isFinished ??
-                                      false)) {
-                                    if (singleContentData?.sessionApi ==
-                                        'agora') {
-                                      nextRoute(WebViewPage.pageName,
-                                          arguments: [
-                                            '${Constants.baseUrl}panel/webinars/session/agora/${singleContentData?.id ?? ''}',
-                                            singleContentData?.title ?? '',
                                             true,
                                             LoadRequestMethod.get
                                           ]);
-                                    } else {
-                                      String token =
-                                          await AppData.getAccessToken();
+                                      return;
 
-                                      Map<String, String> headers = {
-                                        "Authorization": "Bearer $token",
-                                        "Content-Type": "application/json",
-                                        'Accept': 'application/json',
-                                        'x-api-key': Constants.apiKey,
-                                        'x-locale': locator<AppLanguage>()
-                                            .currentLanguage
-                                            .toLowerCase(),
-                                      };
+                                    case 's3':
+                                      {
+                                        if (singleContentData?.fileType !=
+                                            'video') {
+                                          nextRoute(WebViewPage.pageName,
+                                              arguments: [
+                                                singleContentData?.file,
+                                                singleContentData?.title,
+                                                singleContentData?.fileType ==
+                                                        'pdf'
+                                                    ? false
+                                                    : true, // if pdf file. Authorization token not be sent
+                                                LoadRequestMethod.get
+                                              ]);
+                                          return;
+                                        }
+                                      }
 
-                                      launchUrlString(
-                                          singleContentData?.link ?? '',
-                                          webViewConfiguration:
-                                              WebViewConfiguration(
-                                            headers: headers,
-                                          ),
-                                          mode: LaunchMode.externalApplication);
-                                    }
+                                    default:
                                   }
+
+                                  showSnackBar(ErrorEnum.alert,
+                                      appText.noContentForShow);
                                 },
                                 width: getSize().width,
                                 height: 52,
-                                text: appText.join,
-                                bgColor:
-                                    (singleContentData?.isFinished ?? false)
-                                        ? greyCF.withValues(alpha: .8)
-                                        : green77(),
-                                textColor: Colors.white)),
+                                text: buttonText(
+                                    singleContentData?.storage ?? '',
+                                    singleContentData?.fileType ?? ''),
+                                bgColor: green77(),
+                                textColor: Colors.white),
+                          ),
+                        }
+                      ],
+                    )
+                  : content?.type == 'text_lesson'
+                      ? Row(
+                          children: [
+                            Expanded(
+                              child: button(
+                                onTap: () async {
+                                  await _stopNarration();
+                                  if (mounted) backRoute();
+                                },
+                                width: getSize().width,
+                                height: 52,
+                                text: appText.back,
+                                bgColor: green77(),
+                                textColor: Colors.white,
+                              ),
+                            ),
+                            space(0, width: 8),
+                            PopupMenuButton<LessonSpeechLanguage>(
+                              enabled: !isSpeakLoading,
+                              constraints: const BoxConstraints(
+                                  minWidth: 220, maxWidth: 290),
+                              onSelected: _selectSpeechLanguage,
+                              itemBuilder: (context) => LessonSpeechLanguage
+                                  .values
+                                  .map((language) => PopupMenuItem(
+                                        value: language,
+                                        child: Row(
+                                          children: [
+                                            if (language == _speechLanguage)
+                                              Icon(Icons.check_rounded,
+                                                  color: green77(), size: 19)
+                                            else
+                                              const SizedBox(width: 19),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    language.label,
+                                                    style: TextStyle(
+                                                      color: language
+                                                              .supportsOnDeviceNarration
+                                                          ? null
+                                                          : Colors.grey,
+                                                    ),
+                                                  ),
+                                                  if (!language
+                                                      .supportsOnDeviceNarration)
+                                                    const Text(
+                                                      'Requires additional support',
+                                                      style: TextStyle(
+                                                        color: Colors.grey,
+                                                        fontSize: 11,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ))
+                                  .toList(),
+                              child: Semantics(
+                                button: true,
+                                label: 'Choose read aloud language',
+                                child: Container(
+                                  width: 132,
+                                  height: 52,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: green77()),
+                                    borderRadius: borderRadius(),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.language_rounded,
+                                          size: 19, color: green77()),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: Text(
+                                          _speechLanguage.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              color: green77(),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                      Icon(Icons.arrow_drop_down,
+                                          color: green77(), size: 17),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            space(0, width: 8),
+                            Semantics(
+                              button: true,
+                              label: isPlayingText
+                                  ? 'Pause narration'
+                                  : (_speechPaused
+                                      ? 'Resume narration'
+                                      : 'Start narration'),
+                              child: GestureDetector(
+                                onTap: isSpeakLoading
+                                    ? null
+                                    : () async {
+                                        if (isPlayingText) {
+                                          await _pauseNarration();
+                                        } else {
+                                          await _startNarration();
+                                        }
+                                      },
+                                child: Container(
+                                  width: 55,
+                                  height: 52,
+                                  decoration: BoxDecoration(
+                                    color: green77(),
+                                    borderRadius: borderRadius(),
+                                  ),
+                                  child: isSpeakLoading
+                                      ? loading(color: Colors.white)
+                                      : Icon(
+                                          isPlayingText
+                                              ? Icons.pause_rounded
+                                              : Icons.play_arrow_rounded,
+                                          color: Colors.white,
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          // session
+                          children: [
+                            // join
+                            Expanded(
+                                child: button(
+                                    onTap: () async {
+                                      if (!(singleContentData?.isFinished ??
+                                          false)) {
+                                        if (singleContentData?.sessionApi ==
+                                            'agora') {
+                                          nextRoute(WebViewPage.pageName,
+                                              arguments: [
+                                                '${Constants.baseUrl}panel/webinars/session/agora/${singleContentData?.id ?? ''}',
+                                                singleContentData?.title ?? '',
+                                                true,
+                                                LoadRequestMethod.get
+                                              ]);
+                                        } else {
+                                          String token =
+                                              await AppData.getAccessToken();
 
-                        space(0, width: 16),
+                                          Map<String, String> headers = {
+                                            "Authorization": "Bearer $token",
+                                            "Content-Type": "application/json",
+                                            'Accept': 'application/json',
+                                            'x-api-key': Constants.apiKey,
+                                            'x-locale': locator<AppLanguage>()
+                                                .currentLanguage
+                                                .toLowerCase(),
+                                          };
 
-                        // join
-                        Expanded(
-                            child: button(
-                          onTap: () {
-                            try {
-                              if (!(singleContentData?.isFinished ?? false)) {
-                                DateTime start = DateTime(
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .year,
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .month,
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .day,
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .hour,
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .minute,
-                                );
-                                DateTime end = DateTime(
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .year,
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .month,
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .day,
-                                  DateTime.fromMillisecondsSinceEpoch(
-                                          (singleContentData?.date ?? 0) * 1000,
-                                          isUtc: true)
-                                      .hour,
-                                  (DateTime.fromMillisecondsSinceEpoch(
+                                          safeLaunchUrlString(
+                                              singleContentData?.link ?? '',
+                                              webViewConfiguration:
+                                                  WebViewConfiguration(
+                                                headers: headers,
+                                              ),
+                                              mode: LaunchMode
+                                                  .externalApplication);
+                                        }
+                                      }
+                                    },
+                                    width: getSize().width,
+                                    height: 52,
+                                    text: appText.join,
+                                    bgColor:
+                                        (singleContentData?.isFinished ?? false)
+                                            ? greyCF.withValues(alpha: .8)
+                                            : green77(),
+                                    textColor: Colors.white)),
+
+                            space(0, width: 16),
+
+                            // join
+                            Expanded(
+                                child: button(
+                              onTap: () {
+                                try {
+                                  if (!(singleContentData?.isFinished ??
+                                      false)) {
+                                    DateTime start = DateTime(
+                                      DateTime.fromMillisecondsSinceEpoch(
                                               (singleContentData?.date ?? 0) *
                                                   1000,
                                               isUtc: true)
-                                          .minute +
-                                      (singleContentData?.duration ?? 0)),
-                                );
+                                          .year,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                              (singleContentData?.date ?? 0) *
+                                                  1000,
+                                              isUtc: true)
+                                          .month,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                              (singleContentData?.date ?? 0) *
+                                                  1000,
+                                              isUtc: true)
+                                          .day,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                              (singleContentData?.date ?? 0) *
+                                                  1000,
+                                              isUtc: true)
+                                          .hour,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                              (singleContentData?.date ?? 0) *
+                                                  1000,
+                                              isUtc: true)
+                                          .minute,
+                                    );
+                                    DateTime end = DateTime(
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                              (singleContentData?.date ?? 0) *
+                                                  1000,
+                                              isUtc: true)
+                                          .year,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                              (singleContentData?.date ?? 0) *
+                                                  1000,
+                                              isUtc: true)
+                                          .month,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                              (singleContentData?.date ?? 0) *
+                                                  1000,
+                                              isUtc: true)
+                                          .day,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                              (singleContentData?.date ?? 0) *
+                                                  1000,
+                                              isUtc: true)
+                                          .hour,
+                                      (DateTime.fromMillisecondsSinceEpoch(
+                                                  (singleContentData?.date ??
+                                                          0) *
+                                                      1000,
+                                                  isUtc: true)
+                                              .minute +
+                                          (singleContentData?.duration ?? 0)),
+                                    );
 
-                                final Event event = Event(
-                                  title: singleContentData?.title ?? '',
-                                  description: appText.webinar,
-                                  startDate: start,
-                                  endDate: end,
-                                  iosParams: const IOSParams(),
-                                  androidParams: const AndroidParams(),
-                                );
+                                    final Event event = Event(
+                                      title: singleContentData?.title ?? '',
+                                      description: appText.webinar,
+                                      startDate: start,
+                                      endDate: end,
+                                      iosParams: const IOSParams(),
+                                      androidParams: const AndroidParams(),
+                                    );
 
-                                Add2Calendar.addEvent2Cal(event);
-                              }
-                            } catch (_) {}
-                          },
-                          width: getSize().width,
-                          height: 52,
-                          text: appText.addToCalendar,
-                          bgColor: Colors.white,
-                          textColor: (singleContentData?.isFinished ?? false)
-                              ? greyCF
-                              : green77(),
-                          borderColor: (singleContentData?.isFinished ?? false)
-                              ? greyCF.withValues(alpha: .8)
-                              : green77(),
-                        )),
-                      ],
-                    ),
+                                    Add2Calendar.addEvent2Cal(event);
+                                  }
+                                } catch (_) {}
+                              },
+                              width: getSize().width,
+                              height: 52,
+                              text: appText.addToCalendar,
+                              bgColor: Colors.white,
+                              textColor:
+                                  (singleContentData?.isFinished ?? false)
+                                      ? greyCF
+                                      : green77(),
+                              borderColor:
+                                  (singleContentData?.isFinished ?? false)
+                                      ? greyCF.withValues(alpha: .8)
+                                      : green77(),
+                            )),
+                          ],
+                        ),
         ));
   }
 
@@ -817,11 +1320,13 @@ class _SingleContentPageState extends State<SingleContentPage> {
         return YoutubePlayerBuilder(
           player: YoutubePlayer(
             controller: _playerController!,
+            onEnded: (_) => _markVideoFinished(),
             showVideoProgressIndicator: true,
             progressIndicatorColor: Colors.blueAccent,
           ),
           builder: (context, player) {
             return Scaffold(
+              backgroundColor: const Color(0xFFF6F8FC),
               appBar: appbar(
                 title: appText.courseDetails,
                 rightIcon: AppAssets.shareSvg,
@@ -860,10 +1365,7 @@ class _SingleContentPageState extends State<SingleContentPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 space(20),
-                                Text(
-                                  singleContentData?.title ?? '',
-                                  style: style16Bold(),
-                                ),
+                                _lessonHeading(),
 
                                 if (isDripContent) ...{
                                   space(20),
@@ -903,9 +1405,14 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                           ?.toLowerCase())) ...{
                                     space(20),
                                     CourseVideoPlayer(
-                                        singleContentData?.file ?? '',
-                                        '',
-                                        Constants.contentRouteObserver),
+                                      singleContentData?.file ?? '',
+                                      '',
+                                      Constants.contentRouteObserver,
+                                      key: ValueKey(
+                                          'native:${singleContentData?.id}'),
+                                      onCompleted: _markVideoFinished,
+                                      onDuration: _durationCallback(),
+                                    ),
                                   },
                                   if (singleContentData?.storage == 'vimeo' ||
                                       singleContentData?.storage ==
@@ -924,162 +1431,24 @@ class _SingleContentPageState extends State<SingleContentPage> {
 
                                 space(20),
 
-                                // info
-                                Container(
-                                  padding: padding(),
-                                  width: getSize().width,
-                                  child: Wrap(
-                                    alignment: WrapAlignment.spaceBetween,
-                                    runAlignment: WrapAlignment.center,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    runSpacing: 21,
-                                    children: [
-                                      SingleCourseWidget.courseStatus(
-                                          appText.type,
-                                          content?.type == 'file'
-                                              ? singleContentData?.fileType
-                                                      ?.toString()
-                                                      .toUpperCase() ??
-                                                  ''
-                                              : content?.type == 'session'
-                                                  ? singleContentData
-                                                          ?.sessionApi
-                                                          ?.toString() ??
-                                                      ''
-                                                  : appText.text_lesson,
-                                          AppAssets.documentSvg,
-                                          width: getSize().width * .38),
+                                // Only the two requested attributes are displayed.
 
-                                      if (singleContentData?.date != null) ...{
-                                        SingleCourseWidget.courseStatus(
-                                            appText.startDate,
-                                            timeStampToDate(
-                                                    (singleContentData?.date ??
-                                                            0) *
-                                                        1000)
-                                                .toString(),
-                                            AppAssets.calendarSvg,
-                                            width: getSize().width * .38),
-                                      },
-
-                                      if (singleContentData?.volume !=
-                                          null) ...{
-                                        SingleCourseWidget.courseStatus(
-                                            appText.volume,
-                                            singleContentData?.volume ?? '',
-                                            AppAssets.paperDownloadSvg,
-                                            width: getSize().width * .38),
-                                      },
-
-                                      if (singleContentData?.createdAt !=
-                                          null) ...{
-                                        SingleCourseWidget.courseStatus(
-                                            appText.publishDate,
-                                            timeStampToDate((singleContentData
-                                                            ?.createdAt ??
-                                                        0) *
-                                                    1000)
-                                                .toString(),
-                                            AppAssets.calendarSvg,
-                                            width: getSize().width * .38),
-                                      },
-
-                                      if (singleContentData?.duration !=
-                                          null) ...{
-                                        SingleCourseWidget.courseStatus(
-                                            appText.duration,
-                                            '${(singleContentData?.duration ?? 0)} ${appText.min}',
-                                            AppAssets.timeSvg,
-                                            width: getSize().width * .38),
-                                      },
-
-                                      SingleCourseWidget.courseStatus(
-                                          appText.downloadable,
-                                          content?.downloadable == 1
-                                              ? appText.yes
-                                              : appText.no,
-                                          AppAssets.paperDownloadSvg,
-                                          width: getSize().width * .38),
-
-                                      // SingleCourseWidget.courseStatus(
-                                      //   appText.type,
-                                      //   courseData.type ?? '',
-                                      //   AppAssets.moreSvg,
-                                      //   width: getSize().width * .38
-                                      // ),
-
-                                      // SingleCourseWidget.courseStatus(
-                                      //   appText.status,
-                                      //   courseData.status ?? '',
-                                      //   AppAssets.moreSvg,
-                                      //   width: getSize().width * .38
-                                      // ),
-                                    ],
-                                  ),
-                                ),
+                                _lessonMetadataCard(),
 
                                 if (content?.type == 'text_lesson') ...{
                                   space(20),
-                                  HtmlWidget(
-                                    singleContentData?.content ?? '',
-                                    customStylesBuilder: (element) {
-                                      if (element.localName == 'img') {
-                                        return {
-                                          'display': 'block',
-                                          'width': '100%',
-                                          'max-width': '100%',
-                                          'height': 'auto',
-                                          'max-height': '320px',
-                                          'object-fit': 'contain',
-                                          'border-radius': '16px',
-                                          'margin': '10px 0',
-                                        };
-                                      }
-                                      return null;
-                                    },
-                                    // factoryBuilder: () => CustomWidgetFactory(),
-                                    // textStyle: style14Regular().copyWith(color: greyA5),
-                                    onErrorBuilder: (context, element, error) {
-                                      debugPrint(
-                                          "element ==============> $element");
-                                      debugPrint(
-                                          "error ==============> $error");
-                                    },
-                                  ),
+                                  _textLessonBody(),
                                 } else ...{
                                   space(20),
-                                  Text(
-                                    singleContentData?.description ?? '',
-                                    style: style14Regular()
-                                        .copyWith(color: greyA5),
-                                  ),
+                                  _descriptionCard(),
                                 },
 
                                 space(20),
 
                                 if (!isDripContent) ...{
-                                  // toggle
-                                  SizedBox(
-                                    width: getSize().width,
-                                    child: switchButton(
-                                        appText.iHaveReadThisLesson,
-                                        content?.authHasRead ?? false, (value) {
-                                      setState(() {
-                                        content?.authHasRead = value;
-                                      });
+                                  // Completion updates the server-backed course progress.
 
-                                      CourseService.toggle(
-                                          courseId!,
-                                          content!.type == 'text_lesson'
-                                              ? 'text_lesson_id'
-                                              : content!.type == 'file'
-                                                  ? 'file_id'
-                                                  : 'session_id',
-                                          singleContentData!.id.toString(),
-                                          value);
-                                    }),
-                                  ),
+                                  _lessonCompletionCard(),
 
                                   space(20),
                                 },
@@ -1094,6 +1463,12 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                       Expanded(
                                           child: button(
                                               onTap: () async {
+                                                if (!mounted ||
+                                                    courseId == null ||
+                                                    singleContentData?.id ==
+                                                        null) {
+                                                  return;
+                                                }
                                                 if (note == null) {
                                                   bool? res =
                                                       await SingleCourseWidget
@@ -1114,6 +1489,13 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                                     note?.note ?? '',
                                                     () async {
                                                       // onTapEdit
+                                                      if (!mounted ||
+                                                          courseId == null ||
+                                                          singleContentData
+                                                                  ?.id ==
+                                                              null) {
+                                                        return;
+                                                      }
                                                       backRoute();
 
                                                       bool? res =
@@ -1139,11 +1521,18 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                                         // onTapRemove
                                                       }, () {
                                                         // onTapDownload
-                                                        downloadSheet(
-                                                            note!.attachment!,
-                                                            note!.attachment!
-                                                                .split('/')
-                                                                .last);
+                                                        final attachment =
+                                                            note?.attachment;
+                                                        if (attachment !=
+                                                                null &&
+                                                            attachment
+                                                                .isNotEmpty) {
+                                                          downloadSheet(
+                                                              attachment,
+                                                              attachment
+                                                                  .split('/')
+                                                                  .last);
+                                                        }
                                                       },
                                                               note?.attachment !=
                                                                   null // hasFileForDownload
@@ -1238,7 +1627,9 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                     },
                                     width: getSize().width,
                                     height: 52,
-                                    text: appText.next,
+                                    text: _nextAssignmentItem != null
+                                        ? 'View Assignments'
+                                        : appText.next,
                                     bgColor: green77(),
                                     textColor: Colors.white,
                                     raduis: 15,
@@ -1285,6 +1676,7 @@ class _SingleContentPageState extends State<SingleContentPage> {
       }
     } else {
       return Scaffold(
+        backgroundColor: const Color(0xFFF6F8FC),
         appBar: appbar(
           title: appText.courseDetails,
           rightIcon: AppAssets.shareSvg,
@@ -1324,10 +1716,7 @@ class _SingleContentPageState extends State<SingleContentPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           space(20),
-                          Text(
-                            singleContentData?.title ?? '',
-                            style: style16Bold(),
-                          ),
+                          _lessonHeading(),
 
                           if (isDripContent) ...{
                             space(20),
@@ -1365,163 +1754,43 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                     ?.toLowerCase())) ...{
                               space(20),
                               CourseVideoPlayer(singleContentData?.file ?? '',
-                                  '', Constants.contentRouteObserver),
+                                  '', Constants.contentRouteObserver,
+                                  key: ValueKey(
+                                      'native:${singleContentData?.id}'),
+                                  onCompleted: _markVideoFinished,
+                                  onDuration: _durationCallback()),
                             },
                             if (singleContentData?.storage == 'vimeo') ...{
                               VimeoVideoPlayerWidget(
                                 singleContentData?.file ?? '',
-                                key: ValueKey('vimeo:$courseId:${content?.id}:${singleContentData?.file}'),
+                                key: ValueKey(
+                                    'vimeo:$courseId:${content?.id}:${singleContentData?.file}'),
                                 resumeKey: 'course:$courseId:${content?.id}',
+                                onCompleted: _markVideoFinished,
+                                onDuration: _durationCallback(),
                               ),
                             },
                           },
 
                           space(20),
-                          // info
-                          Container(
-                            padding: padding(),
-                            width: getSize().width,
-                            child: Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              runAlignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              runSpacing: 21,
-                              children: [
-                                SingleCourseWidget.courseStatus(
-                                    appText.type,
-                                    content?.type == 'file'
-                                        ? singleContentData?.fileType
-                                                ?.toString()
-                                                .toUpperCase() ??
-                                            ''
-                                        : content?.type == 'session'
-                                            ? singleContentData?.sessionApi
-                                                    ?.toString() ??
-                                                ''
-                                            : appText.text_lesson,
-                                    AppAssets.documentSvg,
-                                    width: getSize().width * .38),
+                          // Only the two requested attributes are displayed.
 
-                                if (singleContentData?.date != null) ...{
-                                  SingleCourseWidget.courseStatus(
-                                      appText.startDate,
-                                      timeStampToDate(
-                                              (singleContentData?.date ?? 0) *
-                                                  1000)
-                                          .toString(),
-                                      AppAssets.calendarSvg,
-                                      width: getSize().width * .38),
-                                },
-
-                                if (singleContentData?.volume != null) ...{
-                                  SingleCourseWidget.courseStatus(
-                                      appText.volume,
-                                      singleContentData?.volume ?? '',
-                                      AppAssets.paperDownloadSvg,
-                                      width: getSize().width * .38),
-                                },
-
-                                if (singleContentData?.createdAt != null) ...{
-                                  SingleCourseWidget.courseStatus(
-                                      appText.publishDate,
-                                      timeStampToDate(
-                                              (singleContentData?.createdAt ??
-                                                      0) *
-                                                  1000)
-                                          .toString(),
-                                      AppAssets.calendarSvg,
-                                      width: getSize().width * .38),
-                                },
-
-                                if (singleContentData?.duration != null) ...{
-                                  SingleCourseWidget.courseStatus(
-                                      appText.duration,
-                                      '${(singleContentData?.duration ?? 0)} ${appText.min}',
-                                      AppAssets.timeSvg,
-                                      width: getSize().width * .38),
-                                },
-
-                                SingleCourseWidget.courseStatus(
-                                    appText.downloadable,
-                                    content?.downloadable == 1
-                                        ? appText.yes
-                                        : appText.no,
-                                    AppAssets.paperDownloadSvg,
-                                    width: getSize().width * .38),
-
-                                // SingleCourseWidget.courseStatus(
-                                //   appText.type,
-                                //   courseData.type ?? '',
-                                //   AppAssets.moreSvg,
-                                //   width: getSize().width * .38
-                                // ),
-
-                                // SingleCourseWidget.courseStatus(
-                                //   appText.status,
-                                //   courseData.status ?? '',
-                                //   AppAssets.moreSvg,
-                                //   width: getSize().width * .38
-                                // ),
-                              ],
-                            ),
-                          ),
+                          _lessonMetadataCard(),
 
                           if (content?.type == 'text_lesson') ...{
                             space(20),
-                            HtmlWidget(
-                              singleContentData?.content ?? '',
-                              customStylesBuilder: (element) {
-                                if (element.localName == 'img') {
-                                  return {
-                                    'display': 'block',
-                                    'width': '100%',
-                                    'max-width': '100%',
-                                    'height': 'auto',
-                                    'max-height': '320px',
-                                    'object-fit': 'contain',
-                                    'border-radius': '16px',
-                                    'margin': '10px 0',
-                                  };
-                                }
-                                return null;
-                              },
-                              // textStyle: style14Regular().copyWith(color: greyA5),
-                              onErrorBuilder: (context, element, error) {
-                                debugPrint("element ==============> $element");
-                                debugPrint("error ==============> $error");
-                              },
-                            ),
+                            _textLessonBody(),
                           } else ...{
                             space(20),
-                            Text(
-                              singleContentData?.description ?? '',
-                              style: style14Regular().copyWith(color: greyA5),
-                            ),
+                            _descriptionCard(),
                           },
 
                           space(20),
 
                           if (!isDripContent) ...{
-                            // toggle
-                            SizedBox(
-                              width: getSize().width,
-                              child: switchButton(appText.iHaveReadThisLesson,
-                                  content?.authHasRead ?? false, (value) {
-                                setState(() {
-                                  content?.authHasRead = value;
-                                });
+                            // Completion updates the server-backed course progress.
 
-                                CourseService.toggle(
-                                    courseId!,
-                                    content!.type == 'text_lesson'
-                                        ? 'text_lesson_id'
-                                        : content!.type == 'file'
-                                            ? 'file_id'
-                                            : 'session_id',
-                                    singleContentData!.id.toString(),
-                                    value);
-                              }),
-                            ),
+                            _lessonCompletionCard(),
 
                             space(20),
                           },
@@ -1536,6 +1805,11 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                 Expanded(
                                     child: button(
                                         onTap: () async {
+                                          if (!mounted ||
+                                              courseId == null ||
+                                              singleContentData?.id == null) {
+                                            return;
+                                          }
                                           if (note == null) {
                                             bool? res = await SingleCourseWidget
                                                 .showAddNoteDialog(courseId!,
@@ -1552,6 +1826,12 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                               note?.note ?? '',
                                               () async {
                                                 // onTapEdit
+                                                if (!mounted ||
+                                                    courseId == null ||
+                                                    singleContentData?.id ==
+                                                        null) {
+                                                  return;
+                                                }
                                                 backRoute();
 
                                                 bool? res =
@@ -1576,11 +1856,16 @@ class _SingleContentPageState extends State<SingleContentPage> {
                                                   // onTapRemove
                                                 }, () {
                                                   // onTapDownload
-                                                  downloadSheet(
-                                                      note!.attachment!,
-                                                      note!.attachment!
-                                                          .split('/')
-                                                          .last);
+                                                  final attachment =
+                                                      note?.attachment;
+                                                  if (attachment != null &&
+                                                      attachment.isNotEmpty) {
+                                                    downloadSheet(
+                                                        attachment,
+                                                        attachment
+                                                            .split('/')
+                                                            .last);
+                                                  }
                                                 },
                                                         note?.attachment !=
                                                             null // hasFileForDownload
@@ -1668,7 +1953,9 @@ class _SingleContentPageState extends State<SingleContentPage> {
                               },
                               width: getSize().width,
                               height: 52,
-                              text: appText.next,
+                              text: _nextAssignmentItem != null
+                                  ? 'View Assignments'
+                                  : appText.next,
                               bgColor: green77(),
                               textColor: Colors.white,
                               raduis: 15,
@@ -1729,39 +2016,58 @@ class _SingleContentPageState extends State<SingleContentPage> {
     super.deactivate();
   }
 
-  void checkNextVideo() {
-    if (contentListIndex < contentList.length - 1) {
-      // Clear narration before loading a different lesson.
-      _stopNarration();
-      setState(() {
-        previousContentLink = contentList[contentListIndex].link;
-        contentListIndex++;
-        content = contentList[contentListIndex];
-        courseId = contentList[contentListIndex].id;
-      });
+  Future<void> checkNextVideo() async {
+    final nextIndex = contentListIndex + 1;
 
-      Future.wait([getData(), getPreviousData(), getNote()]).then((value) {
-        if (previousContentData != null) {
-          if (singleContentData?.checkPreviousParts == 1 &&
-              (!(previousContentData?.authHasRead ?? true) ||
-                  !(previousContentData?.passed ?? true) ||
-                  (previousContentData?.assignmentStatus != 'passed'))) {
-            isDripContent = true;
-          }
-        }
-
-        if (singleContentData?.storage == 'youtube') {
-          initYouTubePlayer();
-        }
-        setState(() {
-          isLoading = false;
-        });
-      });
-    } else {
-      // You can also show a message or disable the button
+    if (nextIndex >= contentList.length) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No more items')),
       );
+      return;
     }
+
+    final nextItem = contentList[nextIndex];
+
+    // Assignment is a valid next step in the course sequence.
+    // It also remains visible in Course Details/Learning.
+    if (nextItem.type == 'assignment') {
+      await _stopNarration();
+      await LearningWidget.openAssignment(nextItem.id);
+      return;
+    }
+
+    // Clear narration before loading a different lesson.
+    await _stopNarration();
+    setState(() {
+      previousContentLink = contentList[contentListIndex].link;
+      contentListIndex = nextIndex;
+      content = nextItem;
+      // courseId is the parent course id. Never replace it with a lesson id.
+      isLoading = true;
+      isDripContent = false;
+    });
+
+    Future.wait([getData(), getPreviousData(), getNote()]).then((value) {
+      if (!mounted) return;
+
+      if (previousContentData != null) {
+        if (singleContentData?.checkPreviousParts == 1 &&
+            (!(previousContentData?.authHasRead ?? true) ||
+                !(previousContentData?.passed ?? true) ||
+                (previousContentData?.assignmentStatus != 'passed'))) {
+          isDripContent = true;
+        }
+      }
+
+      if (singleContentData?.storage == 'youtube') {
+        initYouTubePlayer();
+      } else {
+        _playerController?.dispose();
+        _playerController = null;
+      }
+      setState(() {
+        isLoading = false;
+      });
+    });
   }
 }

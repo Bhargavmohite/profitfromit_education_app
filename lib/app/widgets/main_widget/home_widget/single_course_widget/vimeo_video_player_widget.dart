@@ -14,6 +14,8 @@ class VimeoVideoPlayerWidget extends StatefulWidget {
   final double aspectRatio;
   final bool showControls;
   final String? resumeKey;
+  final VoidCallback? onCompleted;
+  final ValueChanged<int>? onDuration;
 
   const VimeoVideoPlayerWidget(
     this.url, {
@@ -22,6 +24,8 @@ class VimeoVideoPlayerWidget extends StatefulWidget {
     this.aspectRatio = 16 / 9,
     this.showControls = true,
     this.resumeKey,
+    this.onCompleted,
+    this.onDuration,
   });
 
   @override
@@ -33,11 +37,12 @@ class _VimeoVideoPlayerWidgetState extends State<VimeoVideoPlayerWidget> {
   SharedPreferences? _prefs;
   String? _storageKey;
   double _position = 0, _duration = 0;
-  double? _drag;
   bool _ready = false;
-  bool _seeking = false;
+  bool _finishNotified = false;
+  int _reportedDuration = 0;
   DateTime? _lastSave;
   bool get _enabled => widget.resumeKey != null && widget.showControls;
+  bool get _needsBridge => _enabled || widget.onDuration != null;
 
   @override
   void initState() {
@@ -59,7 +64,7 @@ class _VimeoVideoPlayerWidgetState extends State<VimeoVideoPlayerWidget> {
   }
 
   Future<void> _attach(InAppWebViewController controller) async {
-    if (!_enabled || !mounted) return;
+    if (!_needsBridge || !mounted) return;
     _prefs ??= await SharedPreferences.getInstance();
     if (!mounted || controller != _controller) return;
     final saved = _storageKey == null ? 0.0 : (_prefs!.getDouble(_storageKey!) ?? 0.0);
@@ -68,32 +73,35 @@ class _VimeoVideoPlayerWidgetState extends State<VimeoVideoPlayerWidget> {
     } catch (_) { /* Vimeo's own controls remain available. */ }
   }
 
+  void _notifyCompleted() {
+    if (!mounted || _finishNotified) return;
+    _finishNotified = true;
+    widget.onCompleted?.call();
+  }
+
   void _receive(List<dynamic> args) {
     if (!mounted || args.isEmpty || args.first is! Map) return;
     final data = args.first as Map;
     final seconds = data['seconds'];
     final duration = data['duration'];
-    if (seconds is! num || duration is! num || !seconds.isFinite || !duration.isFinite || duration <= 0) return;
-    setState(() {
-      _ready = true;
-      _duration = duration.toDouble();
-      _position = data['event'] == 'ended' ? 0 : seconds.toDouble().clamp(0.0, _duration).toDouble();
-    });
-    _save(force: data['event'] != 'timeupdate');
-  }
-
-  Future<void> _seek(double value) async {
-    final controller = _controller;
-    if (controller == null || !_ready || _seeking) return;
-    setState(() { _seeking = true; _drag = value; });
-    try {
-      await controller.evaluateJavascript(source: 'window.pfiVimeoSeek && window.pfiVimeoSeek($value);');
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-    } catch (_) {
-      // Do not overwrite saved position when a seek fails.
-    } finally {
-      if (mounted) setState(() { _seeking = false; _drag = null; });
+    if (seconds is! num || duration is! num ||
+        !seconds.isFinite || !duration.isFinite || duration <= 0) {
+      return;
     }
+    _ready = true;
+    _duration = duration.toDouble();
+    final wholeSeconds = duration.round();
+    if (wholeSeconds > 0 && wholeSeconds != _reportedDuration) {
+      _reportedDuration = wholeSeconds;
+      widget.onDuration?.call(wholeSeconds);
+    }
+    final event = data['event'];
+    // Vimeo's embedded controls already offer seeking and playback. Retain
+    // position tracking for resume, without an extra slider below the video.
+    _position = event == 'ended'
+        ? 0 : seconds.toDouble().clamp(0.0, _duration).toDouble();
+    if (event == 'ended') _notifyCompleted();
+    _save(force: event != 'timeupdate');
   }
 
   @override
@@ -265,7 +273,7 @@ class _VimeoVideoPlayerWidgetState extends State<VimeoVideoPlayerWidget> {
         if (controller != null) unawaited(_attach(controller));
       },
       onInAppWebViewCreated: (controller) {
-        if (_enabled) {
+        if (_needsBridge) {
           _controller = controller;
           controller.addJavaScriptHandler(handlerName: 'pfiVimeoProgress', callback: (args) { _receive(args); return null; });
         }
@@ -290,6 +298,7 @@ class _VimeoVideoPlayerWidgetState extends State<VimeoVideoPlayerWidget> {
       },
       onFinish: () {
         debugPrint('VIMEO PLAYER FINISHED ======> $videoId');
+        _notifyCompleted();
       },
     );
 
@@ -307,20 +316,6 @@ class _VimeoVideoPlayerWidgetState extends State<VimeoVideoPlayerWidget> {
         ),
       ),
     );
-    if (!_enabled) return video;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        video,
-        if (_ready && _duration > 0)
-          Slider(
-            value: (_drag ?? _position).clamp(0.0, _duration).toDouble(),
-            max: _duration,
-            label: Duration(seconds: (_drag ?? _position).round()).toString().split('.').first,
-            onChanged: _seeking ? null : (value) => setState(() => _drag = value),
-            onChangeEnd: _seeking ? null : _seek,
-          ),
-      ],
-    );
+    return video;
   }
 }

@@ -115,14 +115,15 @@ class _QuarterlyPageState extends State<Q1FY27Page> {
           child: FutureBuilder<Q2Data>(
               future: _future,
               builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done)
+                if (snap.connectionState != ConnectionState.done) {
                   return const Center(
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                     CircularProgressIndicator(color: _blue),
                     SizedBox(height: 16),
                     Text('Loading earnings intelligence…')
                   ]));
-                if (snap.hasError || !snap.hasData)
+                }
+                if (snap.hasError || !snap.hasData) {
                   return Center(
                       child: Padding(
                           padding: const EdgeInsets.all(28),
@@ -144,6 +145,7 @@ class _QuarterlyPageState extends State<Q1FY27Page> {
                             FilledButton(
                                 onPressed: _reload, child: const Text('Retry'))
                           ])));
+                }
                 final data = snap.data!;
                 // Give the header the entire available width, not its text's width.
                 // Use one vertical scroll view so the controls cannot push content off
@@ -636,7 +638,7 @@ class _QuarterlyPageState extends State<Q1FY27Page> {
           child: DropdownButtonFormField<String>(
               key: ValueKey('$title-$value'),
               isExpanded: true,
-              value: choices.contains(value) ? value : choices.first,
+              initialValue: choices.contains(value) ? value : choices.first,
               decoration: InputDecoration(
                   labelText: title,
                   filled: true,

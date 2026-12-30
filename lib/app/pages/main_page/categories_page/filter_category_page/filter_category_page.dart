@@ -50,7 +50,9 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
     getToken();
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
       // if(ModalRoute.of(context)!.settings.arguments != null){
-      category = (ModalRoute.of(context)!.settings.arguments as CategoryModel?);
+      if (!mounted) return;
+      final args = ModalRoute.of(context)?.settings.arguments;
+      category = args is CategoryModel ? args : null;
 
       getData();
       getFilters();
@@ -72,6 +74,7 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
 
   getToken() async {
     AppData.getAccessToken().then((value) {
+      if (!mounted) return;
       setState(() {
         token = value;
       });
@@ -96,24 +99,26 @@ class _FilterCategoryPageState extends State<FilterCategoryPage> {
         bundle: locator<FilterCourseProvider>().bundleCourse,
         reward: locator<FilterCourseProvider>().rewardCourse);
 
+    if (!mounted) return;
     setState(() {
       isLoading = false;
     });
   }
 
   getFilters() async {
-    if (category != null) {
+    if (category?.id != null) {
       filters = await CategoriesService.getFilters(category!.id!);
 
       locator<FilterCourseProvider>().filters = filters;
 
-      setState(() {});
+      if (mounted) setState(() {});
     }
   }
 
   getFeatured() {
-    if (category != null) {
+    if (category?.id != null) {
       CourseService.featuredCourse(cat: category!.id!.toString()).then((value) {
+        if (!mounted) return;
         setState(() {
           featuredListData = value;
         });

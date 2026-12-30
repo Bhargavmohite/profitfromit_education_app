@@ -22,7 +22,9 @@ import '../../../common/utils/error_handler.dart';
 import '../../models/single_content_model.dart';
 
 class CourseService {
- static Future<List<CourseModel>> getAll({
+  static String? lastToggleError;
+
+  static Future<List<CourseModel>> getAll({
     required int offset,
     bool upcoming = false,
     bool free = false,
@@ -136,7 +138,6 @@ class CourseService {
 
       return data;
     }
-    
   }
 
   static Future<SingleCourseModel?> getOverviewCourseData(int id, bool isBundle,
@@ -167,14 +168,12 @@ class CourseService {
     try {
       String url =
           '${Constants.baseUrl}${isPrivate ? 'panel/webinars' : isBundle ? 'bundles' : 'courses'}/$id';
-      Response res = await httpGet(url, isSendToken: (await AppData.getAccessToken()).isNotEmpty);
+      Response res = await httpGet(url,
+          isSendToken: (await AppData.getAccessToken()).isNotEmpty);
 
       var jsonRes = jsonDecode(res.body);
 
       debugPrint("getContent url =======> $url");
-
-
-
 
       if (jsonRes['success'] ?? false) {
         return SingleCourseModel.fromJson(
@@ -344,22 +343,43 @@ class CourseService {
 
   static Future<bool> toggle(
       int courseId, String itemName, String itemId, bool status) async {
+    lastToggleError = null;
     try {
-      String url = '${Constants.baseUrl}courses/$courseId/toggle';
+      final String url = '${Constants.baseUrl}courses/$courseId/toggle';
 
-      Response res = await httpPostWithToken(
-          url, {"item": itemName, "item_id": itemId, "status": status});
+      final Response res = await httpPostWithToken(
+        url,
+        {"item": itemName, "item_id": itemId, "status": status},
+        isRedirectingStatusCode: false,
+      );
 
-      var jsonResponse = jsonDecode(res.body);
-      print(jsonResponse);
-
-      if (jsonResponse['success']) {
-        return true;
-      } else {
-        ErrorHandler().showError(ErrorEnum.error, jsonResponse);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        lastToggleError = 'Server error (${res.statusCode})';
+        debugPrint(
+            'Lesson progress save failed: ${res.statusCode} ${res.body}');
         return false;
       }
-    } catch (e) {
+
+      final dynamic decoded = jsonDecode(res.body);
+      if (decoded is! Map<String, dynamic>) {
+        lastToggleError = 'Invalid server response';
+        return false;
+      }
+
+      final success = decoded['success'] == true || decoded['success'] == 1;
+      if (success) {
+        return true;
+      }
+
+      lastToggleError = decoded['message']?.toString() ??
+          decoded['status']?.toString() ??
+          'Could not save lesson progress';
+      debugPrint('Lesson progress rejected: $decoded');
+      return false;
+    } catch (e, s) {
+      lastToggleError = 'Network or server response error';
+      debugPrint('Lesson progress save exception: $e');
+      debugPrintStack(stackTrace: s);
       return false;
     }
   }
@@ -432,13 +452,13 @@ class CourseService {
     try {
       String url = '${Constants.baseUrl}courses/$courseId/content';
 
-      Response res =
-          await httpGet(url, isSendToken: (await AppData.getAccessToken()).isNotEmpty, isRedirectingStatusCode: false);
+      Response res = await httpGet(url,
+          isSendToken: (await AppData.getAccessToken()).isNotEmpty,
+          isRedirectingStatusCode: false);
 
       var jsonResponse = jsonDecode(res.body);
 
       debugPrint("getContent url =======> $url");
-
 
       if (jsonResponse['success']) {
         jsonResponse['data'].forEach((json) {

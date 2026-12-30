@@ -1,4 +1,3 @@
-import 'package:webinar/app/services/user_service/quiz_service.dart';
 import 'package:add_2_calendar/add_2_calendar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
@@ -7,8 +6,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:webinar/app/models/content_model.dart';
 import 'package:webinar/app/models/course_model.dart';
 import 'package:webinar/app/models/single_course_model.dart';
-import 'package:webinar/app/pages/main_page/home_page/certificates_page/certificates_page.dart';
-import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_content_page/single_content_page.dart';
 import 'package:webinar/app/providers/user_provider.dart';
 import 'package:webinar/app/services/guest_service/course_service.dart';
 import 'package:webinar/app/services/user_service/cart_service.dart';
@@ -27,8 +24,7 @@ import 'package:webinar/locator.dart';
 import '../../../../../config/assets.dart';
 import '../../../../../config/colors.dart';
 import '../../../../../common/components.dart';
-import '../../../../pages/main_page/home_page/assignments_page/assignments_page.dart';
-import '../../../../pages/main_page/home_page/quizzes_page/quiz_page.dart';
+import 'learning_widget.dart';
 import '../../blog_widget/blog_widget.dart';
 
 class SingleCourseWidget {
@@ -287,44 +283,47 @@ class SingleCourseWidget {
 
   static Widget contentPage(
       SingleCourseModel courseData, List<ContentModel> contents,
-      {List<CourseModel> bundleCourses = const [], String? token}) {
+      {List<CourseModel> bundleCourses = const [],
+      String? token,
+      required void Function(ContentItem?, int) onOpenLearning}) {
     String iconType(ContentItem item) {
       switch (item.type) {
         case 'quiz':
           return AppAssets.shieldSvg;
-
-        case 'text_lesson':
         case 'assignment':
-          return AppAssets.documentSvg;
-
-        case 'file':
-          return item.downloadable == 1
-              ? AppAssets.paperDownloadSvg
-              : AppAssets.videoSvg;
-
-        default:
-          return AppAssets.videoSvg;
-      }
-    }
-
-    String subTitleType(ContentItem item) {
-      switch (item.type) {
-        case 'quiz':
-          return '${item.questionCount ?? 0} ${appText.questions} | ${item.time ?? 0} ${appText.min}';
-
+          return AppAssets.assignmentsSvg;
         case 'text_lesson':
-          return item.summary ?? '';
-
+          return AppAssets.documentSvg;
         case 'file':
-          return item.volume ?? '';
-
+          final extension = (item.fileType ?? '').toLowerCase().trim();
+          if (<String>[
+            'pdf',
+            'doc',
+            'docx',
+            'xls',
+            'xlsx',
+            'ppt',
+            'pptx',
+            'zip',
+            'jpg',
+            'jpeg',
+            'png',
+            'webp',
+            'gif'
+          ].contains(extension)) {
+            return AppAssets.paperDownloadSvg;
+          }
+          return AppAssets.videoSvg;
         case 'session':
-          return "${timeStampToDate((item.date ?? 0) * 1000)} | ${DateTime.fromMillisecondsSinceEpoch((item.date ?? 0) * 1000).toString().split(' ').last.substring(0, 5)}";
-
+          return AppAssets.videoSvg;
         default:
-          return item.volume ?? '';
+          return AppAssets.documentSvg;
       }
     }
+
+    // Use meaningful lesson types rather than the file volume/size field.
+    String subTitleType(ContentItem item) =>
+        LearningWidget.curriculumLabel(item);
 
     Color colorType(ContentItem item) {
       switch (item.type) {
@@ -341,7 +340,7 @@ class SingleCourseWidget {
           return blueFE;
 
         case 'assignment':
-          return blueA4;
+          return const Color(0xFF6B49BC);
 
         default:
           return green50;
@@ -422,33 +421,7 @@ class SingleCourseWidget {
                                               "quiz" &&
                                           contents[index].items?[i].type !=
                                               "assignment"))) {
-                                if (contents[index].items![i].type ==
-                                    'assignment') {
-                                  nextRoute(AssignmentsPage.pageName);
-                                } else if (contents[index].items![i].type ==
-                                    'quiz') {
-                                  QuizService.openCourseQuiz(contents[index].items![i].id);
-                                } else {
-                                  int previousIndex = i - 1;
-                                  String? previousLink;
-
-                                  if (previousIndex >= 0) {
-                                    previousLink = contents[index]
-                                        .items![previousIndex]
-                                        .link;
-                                  }
-
-                                  print("List item clicked and ");
-
-                                  nextRoute(SingleContentPage.pageName,
-                                      arguments: [
-                                        contents[index].items![i],
-                                        courseData.id,
-                                        previousLink,
-                                        i,
-                                        contents[index].items!,
-                                      ]);
-                                }
+                                onOpenLearning(contents[index].items![i], 0);
                               } else {
                                 closeSnackBar();
                                 showSnackBar(
@@ -497,8 +470,7 @@ class SingleCourseWidget {
                                 courseData.quizzes[i].title ?? '',
                                 '${courseData.quizzes[i].questionCount} ${appText.questions} | ${courseData.quizzes[i].time} ${appText.min}',
                                 () {
-                              nextRoute(QuizPage.pageName,
-                                  arguments: [courseData.quizzes[i].id]);
+                              onOpenLearning(null, 2);
                             });
                           } else {
                             return const SizedBox.shrink();
@@ -544,7 +516,8 @@ class SingleCourseWidget {
                                     (courseData.certificates[i].createdAt ??
                                             0) *
                                         1000), () {
-                              nextRoute(CertificatesPage.pageName);
+                              onOpenLearning(
+                                  null, courseData.quizzes.isNotEmpty ? 3 : 2);
                             });
                           } else {
                             return const SizedBox.shrink();
@@ -873,7 +846,8 @@ class SingleCourseWidget {
     );
   }
 
-  static Future<bool?> pricingPlanDialog(SingleCourseModel courseData, {bool isBundle = false}) async {
+  static Future<bool?> pricingPlanDialog(SingleCourseModel courseData,
+      {bool isBundle = false}) async {
     String? selectedType;
     BuyTicketsModel? selectedTicket;
 
@@ -1087,8 +1061,10 @@ class SingleCourseWidget {
                         isLoading = true;
                       });
 
-                      bool res = await CartService.add(courseData.id!.toString(),
-                          isBundle ? 'bundle' : 'webinar', '',
+                      bool res = await CartService.add(
+                          courseData.id!.toString(),
+                          isBundle ? 'bundle' : 'webinar',
+                          '',
                           ticketId: selectedTicket!.id!);
 
                       state(() {

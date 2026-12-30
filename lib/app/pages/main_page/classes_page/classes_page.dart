@@ -5,6 +5,7 @@ import 'package:webinar/app/models/course_model.dart';
 import 'package:webinar/app/models/purchase_course_model.dart';
 import 'package:webinar/app/pages/authentication_page/login_page.dart';
 import 'package:webinar/app/pages/main_page/classes_page/course_overview_page.dart';
+import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_course_page.dart';
 import 'package:webinar/app/providers/drawer_provider.dart';
 import 'package:webinar/app/providers/user_provider.dart';
 import 'package:webinar/app/services/user_service/user_service.dart';
@@ -531,6 +532,16 @@ class _ClassesPageState extends State<ClassesPage>
     );
   }
 
+  Future<void> _openPurchasedCourse(PurchaseCourseModel purchase) async {
+    final course = _purchasedCourse(purchase);
+    if (course.id == null) return;
+    await nextRoute(
+      SingleCoursePage.pageName,
+      arguments: [course.id, course.type == 'bundle'],
+    );
+    if (mounted) await getData();
+  }
+
   Widget _buildPurchasedCourses() {
     final filtered = purchases.where((p) =>
         _searchMatches(_purchasedCourse(p)) && _filterMatches(p)).toList();
@@ -541,6 +552,7 @@ class _ClassesPageState extends State<ClassesPage>
       showFilters: true,
       itemBuilder: (purchase) => ClassessWidget.classesItem(
         _purchasedCourse(purchase),
+        onTap: () => _openPurchasedCourse(purchase),
         expired: purchase.expired ?? false,
         expiredDate: purchase.expiredAt ?? 0,
       ),

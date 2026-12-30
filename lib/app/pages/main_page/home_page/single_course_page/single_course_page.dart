@@ -1,4 +1,3 @@
-import 'package:webinar/app/services/user_service/quiz_service.dart';
 // ignore_for_file: unnecessary_null_comparison
 
 import 'dart:async';
@@ -6,15 +5,13 @@ import 'package:webinar/app/pages/main_page/categories_page/certified_courses_pa
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher_string.dart';
+import 'package:webinar/common/utils/safe_url_launcher.dart';
 import 'package:webinar/app/models/course_model.dart';
 import 'package:webinar/app/models/single_course_model.dart';
 import 'package:webinar/app/pages/authentication_page/login_page.dart';
-import 'package:webinar/app/pages/main_page/home_page/assignments_page/assignments_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/cart_page/cart_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/single_course_page/learning_page.dart';
 import 'package:webinar/app/pages/main_page/home_page/subscription_page/subscription_page.dart';
-import 'package:webinar/app/pages/main_page/home_page/single_course_page/single_content_page/single_content_page.dart';
 import 'package:webinar/app/services/guest_service/course_service.dart';
 import 'package:webinar/app/services/user_service/cart_service.dart';
 import 'package:webinar/app/services/user_service/purchase_service.dart';
@@ -45,7 +42,7 @@ class SingleCoursePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final args = ModalRoute.of(context)?.settings.arguments;
     if (args is CertifiedCourseArguments) {
-      return CertifiedCourseDetails(id: args.id);
+      return CertifiedCourseDetails(id: args.id, lessonId: args.lessonId);
     }
     return const _RegularSingleCoursePage();
   }
@@ -87,6 +84,17 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
   // if is not null. first show comment page
   int? commentId;
   String? lessonId;
+  String? lessonType;
+  bool _lessonRouteHandled = false;
+  bool _openingLearning = false;
+
+  double get _completionPercent =>
+      (double.tryParse(courseData?.progressPercent?.toString() ?? '') ?? 0.0)
+          .clamp(0.0, 100.0)
+          .toDouble();
+
+  String get _completionLabel =>
+      _completionPercent.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
   @override
   void initState() {
@@ -197,6 +205,9 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
     try {
       lessonId = (ModalRoute.of(context)!.settings.arguments as List)[4];
     } catch (_) {}
+    try {
+      lessonType = (ModalRoute.of(context)!.settings.arguments as List)[5];
+    } catch (_) {}
 
     log('is Bundle: $isBundleCourse =================> id: $id');
 
@@ -233,38 +244,86 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
   getContent() async {
     contentData = await CourseService.getContent(courseData!.id!);
 
-    if (lessonId != null && contentData != null) {
-      if (courseData!.authHasBought == true && courseData!.can?.view == true) {
-        final result = findLessonById(
-            contents: contentData, lessonId: int.parse(lessonId.toString()));
-        if (result != null) {
-          final ContentItem item = result.item;
-          if (item.can?.view == true) {
-            if (item.type == 'assignment') {
-              nextRoute(AssignmentsPage.pageName);
-            } else if (item.type == 'quiz') {
-              QuizService.openCourseQuiz(item.id);
-            } else {
-              nextRoute(
-                SingleContentPage.pageName,
-                arguments: [
-                  item,
-                  courseData!.id,
-                  result.previousLink,
-                  result.itemIndex,
-                  result.chapter.items ?? [],
-                ],
-              );
-            }
-          } else {
-            closeSnackBar();
-            showSnackBar(ErrorEnum.alert, appText.notAccessContent);
-          }
-        }
+    // Preserve the original chapter order, including assignments and quizzes.
+    // Standalone files also belong in the overview and learning curriculum.
+    for (final chapter in contentData) {
+      final standalone = chapter.standaloneItem;
+      if (chapter.items == null && standalone != null) {
+        chapter.items = <ContentItem>[standalone];
       }
     }
-    if (mounted) {
-      setState(() {});
+
+    if (!mounted) return;
+    if (lessonId != null && !_lessonRouteHandled) {
+      _lessonRouteHandled = true;
+      final targetId = int.tryParse(lessonId!);
+      final result = targetId == null
+          ? null
+          : findLessonById(
+              contents: contentData,
+              lessonId: targetId,
+              itemType: lessonType,
+            );
+      final item = result?.item;
+      final enrolled = courseData!.authHasBought == true;
+      final freeSearch = lessonType == 'file' &&
+          item?.accessibility == 'free' &&
+          token.isNotEmpty;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+        if (item != null &&
+            courseData!.can?.view == true &&
+            item.can?.view == true &&
+            (enrolled || freeSearch)) {
+          _openLearning(item: item, autoOpen: true);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(item == null
+                ? 'This lesson is no longer available in the course.'
+                : token.isEmpty
+                    ? 'Sign in to access this lesson.'
+                    : enrolled
+                        ? 'This lesson is not available yet.'
+                        : 'Enroll in this course to unlock this lesson.'),
+          ));
+        }
+      });
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openLearning(
+      {ContentItem? item, bool autoOpen = false, int initialTab = 0}) async {
+    final course = courseData;
+    if (_openingLearning ||
+        course == null ||
+        course.id == null ||
+        course.can?.view != true ||
+        isBundleCourse) {
+      return;
+    }
+    _openingLearning = true;
+    try {
+      await nextRoute(LearningPage.pageName,
+          arguments: LearningPageArguments(
+            course: course,
+            lessonId: item?.id,
+            lessonType: item?.type,
+            autoOpen: autoOpen,
+            initialTab: initialTab,
+          ));
+      if (!mounted) return;
+      final updated = await CourseService.getSingleCourseData(
+        course.id!,
+        isBundleCourse,
+        isPrivate: isPrivate,
+      );
+      if (mounted && updated != null) {
+        setState(() => courseData = updated);
+        await getContent();
+      }
+    } finally {
+      _openingLearning = false;
     }
   }
 
@@ -301,7 +360,7 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
   Widget build(BuildContext context) {
     return directionality(
       child: Scaffold(
-        appBar: appbar(title: appText.courseDetails, isBasket: true),
+        appBar: appbar(title: appText.courseOverview, isBasket: true),
         body: isLoading
             ? loading()
             : courseData == null
@@ -503,7 +562,10 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                       SingleCourseWidget.contentPage(
                                           courseData!, contentData,
                                           bundleCourses: bundleCourses,
-                                          token: token),
+                                          token: token,
+                                          onOpenLearning: (item, tab) =>
+                                              _openLearning(
+                                                  item: item, initialTab: tab)),
 
                                       // reviews page
                                       SingleCourseWidget.reviewsPage(
@@ -523,7 +585,8 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                             duration: const Duration(milliseconds: 350),
                             bottom: (showInformationButton ||
                                     (showContentButton &&
-                                        courseData?.authHasBought != true))
+                                        (!isBundleCourse ||
+                                            courseData?.authHasBought != true)))
                                 ? 0
                                 : -200,
                             child: Container(
@@ -644,7 +707,9 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                                                   0)) {
                                                         SingleCourseWidget
                                                                 .pricingPlanDialog(
-                                                                    courseData!, isBundle: isBundleCourse)
+                                                                    courseData!,
+                                                                    isBundle:
+                                                                        isBundleCourse)
                                                             .then(
                                                                 (bool? value) {
                                                           if (value != null &&
@@ -772,7 +837,7 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            '${courseData?.progressPercent ?? 0}% ${appText.completed}',
+                                            '$_completionLabel% ${appText.completed}',
                                             style: style10Regular()
                                                 .copyWith(color: greyA5),
                                           ),
@@ -785,15 +850,9 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                                 alignment: AlignmentDirectional
                                                     .centerStart,
                                                 child: Container(
-                                                  width: ((courseData
-                                                                  ?.progressPercent ??
-                                                              0) >
-                                                          0)
-                                                      ? constraints.maxWidth *
-                                                          ((courseData?.progressPercent ??
-                                                                  0) /
-                                                              100)
-                                                      : 5,
+                                                  width: constraints.maxWidth *
+                                                      (_completionPercent /
+                                                          100),
                                                   height: 4,
                                                   decoration: BoxDecoration(
                                                     color: green77(),
@@ -812,8 +871,10 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                                     "") ...{
                                               button(
                                                   onTap: () {
-                                                    launchUrlString(courseData!
-                                                        .meetingUrl!);
+                                                    safeLaunchUrlString(
+                                                        courseData
+                                                                ?.meetingUrl ??
+                                                            '');
                                                   },
                                                   width: getSize().width,
                                                   height: 52,
@@ -840,7 +901,7 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                             },
                                           },
                                           button(
-                                              onTap: () {
+                                              onTap: () async {
                                                 if (courseData?.can?.view !=
                                                     true) {
                                                   showSnackBar(ErrorEnum.alert,
@@ -851,9 +912,7 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
                                                     'bundle') {
                                                   tabController.animateTo(1);
                                                 } else {
-                                                  nextRoute(
-                                                      LearningPage.pageName,
-                                                      arguments: courseData);
+                                                  await _openLearning();
                                                 }
                                               },
                                               width: getSize().width,
@@ -948,16 +1007,22 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
   }
 
   DeepLinkContentResult? findLessonById(
-      {required List<ContentModel> contents, required int lessonId}) {
+      {required List<ContentModel> contents,
+      required int lessonId,
+      String? itemType}) {
     try {
       for (int chapterIndex = 0;
           chapterIndex < contents.length;
           chapterIndex++) {
         final ContentModel chapter = contents[chapterIndex];
-        final List<ContentItem> items = chapter.items ?? [];
+        final List<ContentItem> items = chapter.items ??
+            (itemType != null && chapter.standaloneItem != null
+                ? [chapter.standaloneItem!]
+                : <ContentItem>[]);
         for (int itemIndex = 0; itemIndex < items.length; itemIndex++) {
           final ContentItem item = items[itemIndex];
-          if (item.id == lessonId) {
+          if (item.id == lessonId &&
+              (itemType == null || item.type == itemType)) {
             String? previousLink;
 
             final int previousIndex = itemIndex - 1;
@@ -967,7 +1032,8 @@ class _SingleCoursePageState extends State<_RegularSingleCoursePage>
             }
 
             return DeepLinkContentResult(
-              chapter: chapter,
+              chapter:
+                  chapter.items == null ? ContentModel(items: items) : chapter,
               item: item,
               chapterIndex: chapterIndex,
               itemIndex: itemIndex,
